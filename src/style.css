@@ -347,7 +347,8 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 }
 #editor :is(input, textarea):focus { background: rgba(255, 255, 255, .75); }
 #editor ::placeholder { color: #7d7780; }
-.name-row { display: flex; height: 30px; }
+.name-row { display: flex; height: 30px; margin-bottom: 22px; } /* 이름과 내용 사이를 모눈 한 칸 띄움 */
+@media (max-width: 919px) and (max-height: 601px) { .name-row { margin-bottom: 0; } }
 #editor #rule-name {
   flex: 1;
   height: 31px;
@@ -403,7 +404,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 
 /* ---------- 포스트잇 ----------
    키워드는 오른쪽 화면 밖에서 날아와 붙음. 높이는 placeNotes()가 정함 */
-#sticky-notes { --notes-top: 45%; z-index: 3; top: var(--notes-top); right: -5px; bottom: 9px; pointer-events: none; }
+#sticky-notes { --notes-top: 45%; z-index: 3; top: var(--notes-top); right: -5px; bottom: 0; pointer-events: none; }
 .tearing #sticky-notes { z-index: 5; }
 .sticky-note {
   position: relative;

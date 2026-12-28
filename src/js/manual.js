@@ -31,9 +31,9 @@ const smallPlace = () => {
     const scale = Math.min(292, left - 2) / WIDTH;
     return {x: left + 10 - WIDTH * scale, y: top + 54, scale, tilt: TILT};
   }
-  const byWidth = Math.min(1.22, (width + 5 - $('keyword-note').offsetWidth) / WIDTH), room = height - 9 - notesTop - 6;
-  const scale = Math.min(byWidth, Math.max(0.75, room / HEIGHT)); // 세로 자리가 모자라면 결과를 조금 덮음
-  return {x: left, y: top + Math.min(notesTop + 6, height - 9 - HEIGHT * scale), scale, tilt: TILT};
+  const byWidth = Math.min(1.22, (width + 5 - $('keyword-note').offsetWidth) / WIDTH), bottom = height + 5; // 책은 노트 아래로 조금 나와도 됨
+  const scale = Math.min(byWidth, Math.max(0.75, (bottom - notesTop - 6) / HEIGHT)); // 세로 자리가 모자라면 결과를 조금 덮음
+  return {x: left, y: top + Math.min(notesTop + 6, bottom - HEIGHT * scale), scale, tilt: TILT};
 };
 const largePlace = () => {
   const {offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height} = book;

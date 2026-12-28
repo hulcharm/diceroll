@@ -4,7 +4,7 @@ import {clamp} from './util.js';
 export const WIDTH = 239, HEIGHT = 274; // 그리는 단위. 화면에서는 자리에 맞춰 키우거나 줄임
 const TITLE = '규칙 설명서';
 const TOPICS = [
-  ['출력', [
+  ['출력하기', [
     ['출력 = 높은 2개', '= 왼쪽은 화면에 나올 이름입니다.'],
     ['높은 2개', '이름 없이 값만 출력합니다.'],
     ['명중 = D20 중 높은 1개\n피해 = 나머지 합', '줄을 바꿔 적으면 줄마다 따로 출력합니다.'],
@@ -161,16 +161,16 @@ const drawTopic = (c, page) => {
   c.fillText(page, RIGHT, HEIGHT - 9);
 };
 const drawWarranty = c => {
-  const top = 46, height = 118, center = (LEFT + RIGHT) / 2;
+  const left = LEFT + 9, right = RIGHT - 9, top = 50, height = 106, center = (LEFT + RIGHT) / 2;
   c.strokeStyle = INK;
   for (const [inset, thickness] of [[0, 1.5], [3.5, 0.6]]) { // 증서처럼 두 겹으로 두른 테두리
     c.lineWidth = thickness;
-    c.strokeRect(LEFT + inset, top + inset, RIGHT - LEFT - 2 * inset, height - 2 * inset);
+    c.strokeRect(left + inset, top + inset, right - left - 2 * inset, height - 2 * inset);
   }
-  setFont(c, 800, 16, INK, 'center');
-  c.fillText('품질 보증서', center, top + 38);
-  setFont(c, 400, 12.5, INK, 'center');
-  WARRANTY.forEach((line, i) => c.fillText(line, center, top + 70 + i * 20));
+  setFont(c, 800, 14.5, INK, 'center');
+  c.fillText('품질 보증서', center, top + 34);
+  setFont(c, 400, 11.5, INK, 'center');
+  WARRANTY.forEach((line, i) => c.fillText(line, center, top + 63 + i * 18));
   setFont(c, 700, 12.5, INK);
   c.fillText('자세한 설명', LEFT, 212);
   setFont(c, 400, 12.5, '#2c3c70');

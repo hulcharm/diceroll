@@ -165,6 +165,7 @@ const deleteRule = () => {
 export const resizeEditor = () => {
   if (!lifted || lifted.lowering) return;
   lifted.stop();
+  fitTextField();
   lifted.sheet = makeRuleSheet();
   placeActions();
   drawLifted(1);
@@ -239,11 +240,16 @@ const exampleDice = rules => {
   });
   return kinds.slice(0, MAX_DICE).map((kind, i) => ({kind, value: (i * 7 + 4) % sidesOf(kind) + 1}));
 };
+/* 내용에 맞춰 늘어나는 칸. 좁은 화면의 세로가 짧으면 먼저 이 칸을 두 줄로 줄이고, 더 짧으면 style.css가 이름 아래의 빈칸을 없앰 */
+const shortScreen = matchMedia('(max-width: 919px) and (max-height: 645px)');
+const fitTextField = () => {
+  textField.rows = shortScreen.matches ? 2 : 3;
+  while (textField.rows < 6 && textField.scrollHeight > textField.clientHeight) textField.rows++;
+};
 /* 마지막 굴림(없으면 보기)을 적던 규칙으로 계산해 보여 줌 */
 const updatePreview = () => {
   const rules = parseRules(textField.value), errors = rules.filter(rule => rule.error), last = state.log[state.log.length - 1];
-  textField.rows = 2;
-  while (textField.rows < 6 && textField.scrollHeight > textField.clientHeight) textField.rows++;
+  fitTextField();
   $('preview-title').textContent = last ? '현재 굴림 결과' : '예시 결과';
   if (!errors.length || !$('preview-dice').childElementCount) {
     const dice = (last?.dice || exampleDice(rules)).map(({kind, value}) => ({kind, value}));
@@ -277,7 +283,7 @@ const placeNotes = () => {
   const preview = $('preview'), notes = $('sticky-notes'), bottom = book.offsetHeight;
   const below = 8 + LIST_TOP + preview.offsetTop + preview.offsetHeight + 4 - editor.scrollTop, top = Math.min(below, bottom - 172);
   notes.style.setProperty('--notes-top', `${top}px`);
-  const room = bottom - top - 9;
+  const room = bottom - top;
   notes.classList.toggle('short', room < 236 && innerWidth < 920);
   // 키워드의 위쪽 선이 규칙 설명서의 위쪽 선보다 아래에 오게 함
   $('keyword-note').style.setProperty('--drop', `${clamp(room - $('keyword-note').offsetHeight, 5, 18)}px`);
