@@ -373,6 +373,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 #editor-actions { position: absolute; z-index: 3; top: 6px; left: 12px; right: 12px; display: flex; justify-content: space-between; max-width: 510px; margin: auto; }
 #editor-actions .tool { background: var(--ivory); color: var(--burgundy); box-shadow: 0 1px 5px rgba(0, 0, 0, .35); }
 #editor-actions #delete-button { background: var(--danger); color: #fff; }
+.editor-controls #editor-actions > .tool { transition-delay: .3s; } /* 종이가 들린 다음에 들어옴 */
 #app:not(.editor-controls) #editor-actions > .tool {
   transform: translateY(calc(-80px - var(--top, 60vh)));
   visibility: hidden;
