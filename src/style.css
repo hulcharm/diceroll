@@ -29,7 +29,14 @@ button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-touch
 button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 
 /* fixed로 두면 아이폰 사파리가 body의 바탕색 대신 화면 가장자리의 색으로 위아래 띠를 칠함 */
-#app { position: absolute; inset: 0; height: 100dvh; isolation: isolate; }
+#app {
+  position: absolute;
+  inset: 0;
+  height: 100dvh;
+  isolation: isolate;
+  overflow: hidden; /* 드나드는 노트와 단추가 띠 위로 보이지 않게 함 */
+  overflow: clip;
+}
 /* 첫 화면을 그리기 전의 바탕 */
 #app::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--felt); }
 #tray { display: block; width: 100%; height: 100%; touch-action: none; }
