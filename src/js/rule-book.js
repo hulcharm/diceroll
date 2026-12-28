@@ -277,7 +277,7 @@ export const holdPencil = holding => {
   setPressed('pencil-badge', holding);
   $('pencil-hint').classList.toggle('up', holding);
   $('pencil').classList.toggle('on', holding);
-  if (holding) sounds.pencilLanded();
+  if (holding) sounds.pencilArrived();
   stopFlags();
   const from = flagsIn, to = holding ? 1 : 0, time = prefersReducedMotion() ? 0 : holding ? 420 : 170;
   stopFlags = animate(time, t => {

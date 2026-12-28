@@ -121,10 +121,5 @@ export const sounds = {
     playPencil(0.2, 0.06);
     playPencil(0.24, 0.075, 0.15);
   },
-  pencilLanded() {
-    const landing = prefersReducedMotion() ? 0 : 0.42;
-    playPaper(0.3, 0.03, 900, 1800, {delay: Math.max(0, landing - 0.25)});
-    playClick(850, 0.5, {rate: 0.6, delay: landing});
-    playClick(1250, 0.22, {rate: 0.8, delay: landing + 0.055});
-  },
+  pencilArrived() { playPaper(0.3, 0.03, 900, 1800, {delay: prefersReducedMotion() ? 0 : 0.17}); },
 };
