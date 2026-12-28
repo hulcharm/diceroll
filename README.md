@@ -531,4 +531,13 @@ npm run build
 | `js/state.js` | 설정과 기록 저장 |
 | `js/util.js` | 여러 곳에서 쓰는 도구 |
 
-[three.js](https://threejs.org)로 그리고 [Rapier](https://rapier.rs)로 물리를 계산합니다. 두 라이브러리와 숫자 글꼴 Nunito는 앱을 열 때 인터넷에서 받아 옵니다.
+### 외부 라이브러리와 글꼴
+
+저장소에는 들어 있지 않고, 앱을 열거나 만들 때 인터넷에서 받아 옵니다.
+
+| 이름 | 쓰는 곳 | 라이선스 |
+|---|---|---|
+| [three.js](https://threejs.org) r128 | 3D 그리기 | MIT, © three.js authors |
+| [Rapier](https://rapier.rs) 0.14.0 | 물리 계산 | Apache 2.0, Dimforge |
+| [Nunito](https://github.com/googlefonts/nunito) | 숫자 글꼴 | SIL Open Font License 1.1, © The Nunito Project Authors |
+| [esbuild](https://esbuild.github.io) | `index.html` 만들기 | MIT, © Evan Wallace |
