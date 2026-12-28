@@ -6,6 +6,7 @@ import {
   drawGrid, drawTextOf, finishRuleBook, GRID, holdPencil, isEditorOpen, layOutRules, LIST_TOP, makeRuleSheet, ruleBook, ruleOverlay,
 } from './rule-book.js';
 import {sidesOf} from './dice-kinds.js';
+import {placeManual, showManual} from './manual.js';
 import {parseRules} from './rules.js';
 import {drawBadge, scoreDice, showScore, sketchDice} from './score.js';
 import {sounds} from './sound.js';
@@ -33,10 +34,16 @@ export const updateEditorMode = () => {
   app.classList.toggle('editing', open);
   app.classList.toggle('editor-controls', hasControls);
   $('pencil-badge').classList.toggle('off', !isUp('rule-book') || hasControls);
+  updateManual();
   if (wasOpen && !open) {
     document.activeElement?.blur();
     setTimeout(resizeTable, 350); // 자판이 닫힌 뒤의 크기에 맞춤
   }
+};
+/* 규칙 설명서는 포스트잇과 함께 들어오고 나감 */
+const updateManual = () => {
+  const isReady = app.classList.contains('editor-controls') && app.classList.contains('notes-in');
+  showManual(isReady && $('help-button').getAttribute('aria-pressed') === 'true', {isHurried: !isReady});
 };
 const askToDelete = asking => {
   $('delete-confirm').classList.toggle('up', asking);
@@ -60,7 +67,9 @@ const moveSheet = (sheet, {lowering, onLowered}) => {
   if (!prefersReducedMotion()) sounds.pageTurned();
   moving.stop = animate(prefersReducedMotion() ? 0 : lowering ? LOWER_TIME : RAISE_TIME, t => {
     drawLifted(from + (to - from) * smoothstep(t));
-    if (!lowering && t >= 0.28) app.classList.add('notes-in'); // 올라가는 종이 밑으로 포스트잇이 들어옴
+    if (lowering || t < 0.28 || app.classList.contains('notes-in')) return;
+    app.classList.add('notes-in'); // 올라가는 종이 밑으로 포스트잇이 들어옴
+    updateManual();
   }, () => {
     if (!lowering) return;
     lifted = null;
@@ -88,8 +97,7 @@ const openEditor = index => {
   editor.hidden = false;
   $('rule-list').classList.add('away');
   updateEditorMode();
-  enlargeHelp(false, {animated: false});
-  editor.scrollTop = $('help').scrollTop = 0;
+  editor.scrollTop = 0;
   textField.setSelectionRange(MAX_LENGTH, MAX_LENGTH);
   placeActions();
   updatePreview();
@@ -269,18 +277,22 @@ const placeNotes = () => {
   const preview = $('preview'), notes = $('sticky-notes'), bottom = book.offsetHeight;
   const below = 8 + LIST_TOP + preview.offsetTop + preview.offsetHeight + 4 - editor.scrollTop, top = Math.min(below, bottom - 172);
   notes.style.setProperty('--notes-top', `${top}px`);
-  notes.classList.toggle('short', bottom - top - 9 < 222 && innerWidth < 920);
+  const room = bottom - top - 9;
+  notes.classList.toggle('short', room < 236 && innerWidth < 920);
+  // 키워드의 위쪽 선이 규칙 설명서의 위쪽 선보다 아래에 오게 함
+  $('keyword-note').style.setProperty('--drop', `${clamp(room - $('keyword-note').offsetHeight, 5, 18)}px`);
+  placeManual(top);
 };
 
 /* ---------- 종이를 밀어 덮기 ----------
    화면을 아래로 밀면 들고 있던 종이가 손가락을 따라 내려옴. 충분히 내리면 저장하고, 덜 내리면 다시 들림 */
 let pull = null;
 let leftToBrowser = false; // 이번 손짓은 글자 고르기에 맡김
-let touchedBlank = false, touchStartY = 0;
+let touchedBlank = false;
 
 const startPull = (x, y, event) => {
   const ready = lifted && !lifted.lowering && lifted.raised === 1;
-  if (!ready || !event.target.closest?.('#app') || event.target.closest('.sticky-note')) return;
+  if (!ready || !event.target.closest?.('#app') || event.target.closest('.sticky-note,#manual')) return;
   pull = {x, y, lastY: y, time: event.timeStamp, speed: 0, active: false, scrollFrom: null};
 };
 /* 종이를 내리는 중이면 true */
@@ -345,11 +357,6 @@ const springBack = () => {
 const isEditing = () => app.classList.contains('editing');
 const onlyTouch = event => event.touches.length === 1 ? event.touches[0] : null;
 const block = event => { if (event.cancelable) event.preventDefault(); };
-/* 쓰는 법은 더 넘길 것이 있을 때만 브라우저가 스크롤하게 둠 */
-const helpCanScroll = y => {
-  const help = $('help');
-  return y > touchStartY ? help.scrollTop > 0 : help.scrollTop + help.clientHeight < help.scrollHeight - 1;
-};
 addEventListener('touchstart', event => {
   leftToBrowser = touchedBlank = false;
   if (!isEditing()) return;
@@ -358,18 +365,16 @@ addEventListener('touchstart', event => {
     endPull(event, {released: false});
     return block(event);
   }
-  touchStartY = touch.clientY;
   startPull(touch.clientX, touch.clientY, event);
-  if (event.target.closest?.('input,textarea,button,.sticky-note')) return;
+  if (event.target.closest?.('input,textarea,button,.sticky-note,#manual')) return;
   touchedBlank = true;
   block(event); // 빈 자리에서 시작한 손짓은 처음부터 브라우저에 넘기지 않음
 }, {passive: false});
 addEventListener('touchmove', event => { // 화면이 통째로 밀리지 않게 함
   if (!isEditing()) return;
-  const touch = onlyTouch(event), pulling = touch && movePull(touch.clientX, touch.clientY, event);
-  const overHelp = touch && !pulling && event.target.closest?.('#help');
-  const allowed = overHelp ? helpCanScroll(touch.clientY) : leftToBrowser;
-  if (!allowed) block(event);
+  const touch = onlyTouch(event);
+  if (touch) movePull(touch.clientX, touch.clientY, event);
+  if (!leftToBrowser) block(event);
 }, {passive: false});
 addEventListener('touchend', event => {
   if (endPull(event)) block(event);
@@ -423,59 +428,12 @@ for (const keyword of KEYWORDS) {
   button.onclick = () => insertKeyword(keyword);
   $('keywords').append(button);
 }
-for (const [button, note] of [['keyword-button', 'keyword-note'], ['help-button', 'help-note']]) {
-  keepKeyboard($(button));
-  $(button).onclick = () => {
-    const shown = $(note).classList.toggle('on');
-    setPressed(button, shown);
-    if (shown && note === 'help-note') enlargeHelp(false, {animated: false});
-  };
-}
-
-/* ---------- 쓰는 법 확대 ----------
-   포스트잇을 눈앞으로 가져온 것처럼 노트 크기로 키움. 놓이는 자리는 .enlarged가 정하고, 여기서는 두 자리 사이를 움직임 */
-const ENLARGE_TIME = 300, SHRINK_TIME = 220;
-let helpMotion = null;
-export const isHelpEnlarged = () => $('help-note').classList.contains('enlarged');
-export const enlargeHelp = (enlarged, {animated = true} = {}) => {
-  const note = $('help-note'), help = $('help');
-  if (helpMotion) helpMotion.finish();
-  if (enlarged === isHelpEnlarged()) return;
-  const lines = [...help.querySelectorAll('h3,dt')], topLine = lines.find(line => line.offsetTop >= help.scrollTop) || lines[0];
-  const isAtTop = !help.scrollTop;
-  const setEnlarged = on => {
-    note.classList.toggle('enlarged', on);
-    help.scrollTop = isAtTop ? 0 : topLine.offsetTop; // 읽던 곳을 지킴
-    $('zoom-button').setAttribute('aria-expanded', on);
-    $('zoom-button').setAttribute('aria-label', on ? '원래 크기로' : '크게 보기');
-  };
-  if (enlarged) document.activeElement?.blur();
-  if (!animated || prefersReducedMotion()) return setEnlarged(enlarged);
-
-  const boxOf = on => { // 기울이기 전의 자리
-    note.classList.toggle('enlarged', on);
-    return {left: note.offsetLeft, top: note.offsetTop, width: note.offsetWidth, height: note.offsetHeight};
-  };
-  note.style.transition = 'none'; // 기울기가 따로 움직이면 다 커진 뒤에 덜컥거림
-  const position = help.scrollTop, small = boxOf(false), tilt = getComputedStyle(note).getPropertyValue('--tilt'), large = boxOf(true);
-  help.scrollTop = position;
-  const scale = small.width / large.width, centerX = small.width / 2, centerY = small.height / 2;
-  const frame = (x, y, angle, scale, height) => ({
-    transform: `translate(${x}px,${y}px) translate(${centerX}px,${centerY}px) rotate(${angle}) translate(${-centerX}px,${-centerY}px) scale(${scale})`,
-    transformOrigin: '0 0', height: `${height}px`,
-  });
-  const asSmall = frame(small.left - large.left, small.top - large.top, tilt, scale, small.height / scale);
-  const inPlace = frame(0, 0, '0deg', 1, large.height);
-  if (enlarged) setEnlarged(true);
-  helpMotion = note.animate(enlarged ? [asSmall, inPlace] : [inPlace, asSmall], {
-    duration: enlarged ? ENLARGE_TIME : SHRINK_TIME, easing: enlarged ? 'cubic-bezier(.2,.85,.3,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'both',
-  });
-  helpMotion.onfinish = () => {
-    if (!enlarged) setEnlarged(false);
-    helpMotion.cancel();
-    helpMotion = null;
-    note.getBoundingClientRect(); // 바뀐 자리를 움직임 없이 굳힌 다음 되돌림
-    note.style.transition = '';
+const toggleTool = (id, onToggle) => {
+  keepKeyboard($(id));
+  $(id).onclick = () => {
+    setPressed(id, $(id).getAttribute('aria-pressed') !== 'true');
+    onToggle();
   };
 };
-$('zoom-button').onclick = () => enlargeHelp(!isHelpEnlarged());
+toggleTool('keyword-button', () => $('keyword-note').classList.toggle('on'));
+toggleTool('help-button', updateManual);

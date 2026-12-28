@@ -190,7 +190,10 @@ const drawStrip = (c, sheet, strip, {length, breadth, vertical, scale, origin}) 
   if (darkness < 0.004) return;
   c.globalAlpha = darkness;
   if (sheet.frontShade) place(facing ? sheet.frontShade : sheet.backShade);
-  else { // 아래쪽 둥근 모서리는 비켜 감
+  else if (!vertical) {
+    c.fillStyle = SHADE;
+    c.fillRect(near, side, far - near, wide);
+  } else { // 아래쪽 둥근 모서리는 비켜 감
     const intoCorner = Math.max(0, 7 - length + (strip.from + strip.to) / 2);
     const inset = (intoCorner && 7 - Math.sqrt(49 - intoCorner ** 2)) * strip.scale;
     c.fillStyle = SHADE;
@@ -217,6 +220,22 @@ export const drawTurningSheet = (c, sheet, {width, height}, angleAt) => {
   draw(strips.filter(strip => !inFront(strip)));
   drawCoil(c, width);
   draw(strips.filter(inFront));
+};
+
+/* 왼쪽 끝을 축으로 옆으로 넘어가는 책장. angleAt(0..1)은 제본된 쪽에서 바깥쪽까지, 그 자리의 기울기.
+   바깥쪽 끝의 가로 자리(edge)와 떠 있는 높이(lift)를 돌려줌 */
+export const drawTurningPage = (c, sheet, {width, height}, angleAt) => {
+  const {strips, addStrip} = stripBuilder(0, 0, 0), count = 90, length = width / count;
+  let edge = 0, lift = 0;
+  for (let i = 0; i < count; i++) {
+    const angle = angleAt((i + 0.5) / count);
+    addStrip(length, angle);
+    edge += Math.cos(angle) * length;
+    lift += Math.sin(angle) * length;
+  }
+  const {a: scale, e: origin} = c.getTransform();
+  strips.sort(byDepth).forEach(strip => drawStrip(c, sheet, strip, {length: width, breadth: height, vertical: false, scale, origin}));
+  return {edge, lift};
 };
 
 /* ---------- 찢기는 종이 ----------

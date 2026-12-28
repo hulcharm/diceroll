@@ -108,6 +108,7 @@ export const sounds = {
   },
   lidClosed() { playClick(2600, 0.22, {rate: 1.6}); },
   pageTurned() { playPaper(0.34, 0.05, 2200, 4200); },
+  manualTurned() { playPaper(0.27, 0.032, 2600, 4800); },
   pagesTorn(count = 1) {
     for (let i = 0; i < count; i++) {
       playPaper(0.36, i ? 0.07 : 0.13, 1700, 3600, {rough: true, sharpness: 0.6, delay: i * 0.045});

@@ -92,90 +92,26 @@
       <div id="keyword-note" class="sticky-note">
         <div id="keywords" role="group" aria-label="키워드"></div>
       </div>
-      <div id="help-note" class="sticky-note">
-        <button id="zoom-button" aria-label="크게 보기" aria-expanded="false" aria-controls="help">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5M7.5 10.5h6"/><path class="plus" d="M10.5 7.5v6"/></svg>
-        </button>
-        <div id="help" role="region" aria-label="쓰는 법" tabindex="-1">
-          <h3>출력</h3>
-          <dl>
-            <dt>출력 = 높은 2개</dt> <dd>= 왼쪽은 화면에 나올 이름입니다.</dd>
-            <dt>높은 2개</dt> <dd>이름 없이 값만 출력합니다.</dd>
-            <dt>명중 = D20 중 높은 1개<br>피해 = 나머지 합</dt> <dd>줄을 바꿔 적으면 줄마다 따로 출력합니다.</dd>
-          </dl>
-          <h3>종류로 고르기</h3>
-          <dl>
-            <dt>모두 합</dt> <dd>모든 주사위의 결과를 더합니다.</dd>
-            <dt>D6 합</dt> <dd>D6의 결과를 더합니다.</dd>
-            <dt>D6, D8 합</dt> <dd>D6와 D8의 결과를 더합니다.</dd>
-            <dt>D4 아닌 것 합</dt> <dd>D4를 뺀 나머지 주사위의 결과를 더합니다.</dd>
-            <dt>나머지 합</dt> <dd>윗줄과 같은 줄 앞쪽에서 쓰이지 않은 주사위의 결과를 더합니다.</dd>
-          </dl>
-          <h3>결과로 고르기</h3>
-          <dl>
-            <dt>6 이상 개수</dt> <dd>결과가 6 이상인 주사위를 셉니다.</dd>
-            <dt>3 이하 개수</dt> <dd>결과가 3 이하인 주사위를 셉니다.</dd>
-            <dt>6 초과 개수</dt> <dd>결과가 6보다 큰 주사위를 셉니다.</dd>
-            <dt>3 미만 개수</dt> <dd>결과가 3보다 작은 주사위를 셉니다.</dd>
-            <dt>3~5 개수</dt> <dd>결과가 3 이상 5 이하인 주사위를 셉니다.</dd>
-            <dt>6인 것 개수</dt> <dd>결과가 딱 6인 주사위를 셉니다.</dd>
-          </dl>
-          <h3>순위로 고르기</h3>
-          <dl>
-            <dt>높은 2개</dt> <dd>가장 높은 결과 두 개를 더합니다.</dd>
-            <dt>낮은 1개</dt> <dd>가장 낮은 결과 하나를 출력합니다.</dd>
-          </dl>
-          <h3>이어서 고르기</h3>
-          <dl>
-            <dt>D6 중 높은 2개</dt> <dd>D6의 결과 중 높은 두 개를 더합니다.</dd>
-            <dt>D6 중 3 이상 중 높은 2개</dt> <dd>D6의 결과 중 3 이상만 남기고, 그중 높은 두 개를 더합니다.</dd>
-          </dl>
-          <h3>괄호로 묶기</h3>
-          <dl>
-            <dt>(D4와 D6) 아닌 것</dt> <dd>D4도 D6도 아닌 주사위를 고릅니다.</dd>
-            <dt>D4와 (6 이상)</dt> <dd>D4에, 결과가 6 이상인 주사위를 보탭니다.</dd>
-            <dt>10 - (D4 합 + 2)</dt> <dd>괄호 안을 먼저 계산합니다.</dd>
-          </dl>
-          <h3>계산하기</h3>
-          <dl>
-            <dt>D6 합</dt> <dd>D6의 결과를 모두 더합니다.</dd>
-            <dt>D6</dt> <dd>계산을 적지 않으면 합입니다.</dd>
-            <dt>D6 개수</dt> <dd>D6가 몇 개인지 셉니다.</dd>
-            <dt>D20 각각</dt> <dd>D20의 결과를 더하지 않고 하나씩 출력합니다.</dd>
-          </dl>
-          <h3>더하고 빼기</h3>
-          <dl>
-            <dt>높은 1개 + 5</dt> <dd>가장 높은 결과에 5를 더합니다.</dd>
-            <dt>D8 합 - D4 합</dt> <dd>D8의 합에서 D4의 합을 뺍니다.</dd>
-            <dt>D20 각각 + 4</dt> <dd>D20의 결과마다 4를 더합니다.</dd>
-          </dl>
-          <h3>쓸 주사위 정하기</h3>
-          <dl>
-            <dt>D20, D6 사용</dt> <dd>D20과 D6만 쓰는 규칙입니다. 다른 주사위를 굴렸거나 빠진 주사위가 있으면 출력 뒤에 ?가 붙습니다.</dd>
-            <dt>D6 4개 사용</dt> <dd>D6를 딱 네 개 쓰는 규칙입니다.</dd>
-            <dt>D6 4개 이하 사용</dt> <dd>D6를 한 개부터 네 개까지 쓰는 규칙입니다.</dd>
-            <dt>D6, D8 4개 사용</dt> <dd>D6와 D8을 합쳐서 네 개 쓰는 규칙입니다.</dd>
-            <dt>D6 4개, D8 4개 사용</dt> <dd>D6와 D8을 네 개씩 쓰는 규칙입니다.</dd>
-          </dl>
-          <h3>말하듯이 적기</h3>
-          <dl>
-            <dt>D8과 D6 중에서 높은 것 2개</dt> <dd>조사를 붙여도 됩니다.</dd>
-            <dt>6 이상인 D6의 개수</dt> <dd>꾸미는 말을 앞에 두어도 됩니다.</dd>
-            <dt>D20 중 가장 높은 것</dt> <dd>가장을 쓰면 한 개라는 뜻입니다.</dd>
-          </dl>
-        </div>
+    </div>
+    <div id="manual" hidden>
+      <canvas id="manual-base" aria-hidden="true"></canvas>
+      <canvas id="manual-turning" aria-hidden="true" hidden></canvas>
+      <div id="manual-pad" role="region" aria-label="규칙 설명서" tabindex="0">
+        <p id="manual-text" aria-live="polite"></p>
+        <div id="manual-turned" hidden></div>
+        <a id="manual-link" href="https://github.com/hulcharm/diceroll" target="_blank" rel="noopener" draggable="false" aria-label="자세한 설명" hidden></a>
       </div>
     </div>
   </div>
 
   <div id="editor-menu">
+    <button id="help-button" class="tool" aria-pressed="false" aria-controls="manual">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.6a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9M12 16.9h.01"/></svg>
+      <span>쓰는 법</span>
+    </button>
     <button id="keyword-button" class="tool" aria-pressed="false" aria-controls="keywords">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v11H4zM7.2 10h.01M10.4 10h.01M13.6 10h.01M16.8 10h.01M8.5 14h7"/></svg>
       <span>키워드</span>
-    </button>
-    <button id="help-button" class="tool" aria-pressed="false" aria-controls="help">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.6a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9M12 16.9h.01"/></svg>
-      <span>쓰는 법</span>
     </button>
   </div>
 
