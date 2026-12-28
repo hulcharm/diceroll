@@ -10,7 +10,7 @@ const isEditing = () => app.classList.contains('editing');
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const pointOf = event => ({x: event.clientX, y: event.clientY, time: event.timeStamp});
 
-/* ---------- 메뉴가 열렸을 때: 보관함은 꺼내기(오른쪽 단추는 하나 넣기, 길게 누르면 모두 넣기), 주사위는 넣기 ---------- */
+/* ---------- 메뉴가 열렸을 때: 보관함은 꺼내기(오른쪽 버튼은 하나 넣기, 길게 누르면 모두 넣기), 주사위는 넣기 ---------- */
 const LONG_PRESS = 550, GRAB_RADIUS = 38;
 const raycaster = new THREE.Raycaster();
 let held = null;
@@ -34,7 +34,7 @@ const hold = event => {
   const {left, top, width, height} = canvas.getBoundingClientRect(), x = event.clientX - left, y = event.clientY - top;
   raycaster.setFromCamera({x: x / width * 2 - 1, y: 1 - y / height * 2}, camera);
   const kind = raycaster.intersectObjects(rack.children, true)[0]?.object.userData.kind;
-  const isRight = event.button === 2 || event.button === 0 && event.ctrlKey; // 맥에서는 control을 누른 채 눌러도 오른쪽 단추
+  const isRight = event.button === 2 || event.button === 0 && event.ctrlKey; // 맥에서는 control을 누른 채 눌러도 오른쪽 버튼
   held = {start: pointOf(event), kind, isRight, die: kind ? null : nearestDie(x, y, width, height)};
   if (kind) held.timer = setTimeout(() => {
     held = null;

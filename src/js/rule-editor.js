@@ -29,7 +29,7 @@ let previewRecord = null, errorText = '';
 /* 적던 규칙이 있으면, 메뉴를 닫았다 다시 열어도 이어서 적음 */
 export const updateEditorMode = () => {
   const open = isUp('rule-book') && isEditorOpen(), wasOpen = app.classList.contains('editing');
-  const hasControls = open && !lifted?.lowering; // 종이를 내리기 시작하면 단추와 포스트잇이 먼저 나감
+  const hasControls = open && !lifted?.lowering; // 종이를 내리기 시작하면 버튼과 포스트잇이 먼저 나감
   askToDelete(false);
   app.classList.toggle('editing', open);
   app.classList.toggle('editor-controls', hasControls);
@@ -77,7 +77,7 @@ const moveSheet = (sheet, {lowering, onLowered}) => {
     onLowered();
   });
 };
-/* 취소, 삭제, 저장 단추를 스프링 바로 위에 둠 */
+/* 취소, 삭제, 저장 버튼을 스프링 바로 위에 둠 */
 const placeActions = () => {
   const top = Math.max(6, book.offsetTop - 72), actions = $('editor-actions');
   actions.style.top = `${top}px`;
@@ -350,7 +350,7 @@ const coverPage = () => {
     return true;
   }
   if (!saveRule()) return false;
-  const button = $('save-button'); // 저장되었음을 알리려고 저장 단추만 튀어 올랐다가 늦게 나감
+  const button = $('save-button'); // 저장되었음을 알리려고 저장 버튼만 튀어 올랐다가 늦게 나감
   button.classList.add('saved');
   setTimeout(() => button.classList.remove('saved'), 900);
   return true;
@@ -395,7 +395,7 @@ addEventListener('pointerdown', event => {
 addEventListener('pointermove', event => { if (event.pointerType === 'mouse') movePull(event.clientX, event.clientY, event); });
 addEventListener('pointerup', event => { if (event.pointerType === 'mouse') endPull(event); });
 
-/* ---------- 단추와 입력 ---------- */
+/* ---------- 버튼과 입력 ---------- */
 ruleBook.onEdit = openEditor;
 $('cancel-button').onclick = closeEditor;
 $('save-button').onclick = saveRule;

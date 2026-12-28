@@ -32,9 +32,9 @@ D4는 꼭대기 꼭짓점 쪽에 적힌 숫자가 결과입니다.
 
 ### 화면
 
-- 빈 곳을 누르면 결과 종이와 단추가 숨고, 다시 누르면 나타납니다.
+- 빈 곳을 누르면 결과 종이와 버튼이 숨고, 다시 누르면 나타납니다.
 - 결과 종이를 누르면 기록 노트가 열립니다.
-- 오른쪽 아래의 주사위 단추를 누르면 메뉴가 열립니다.
+- 오른쪽 아래의 주사위 버튼을 누르면 메뉴가 열립니다.
 
 ### 주사위 고르기
 
@@ -42,12 +42,12 @@ D4는 꼭대기 꼭짓점 쪽에 적힌 숫자가 결과입니다.
 
 - 보관함을 누르면 주사위를 하나 꺼냅니다.
 - 상자 속 주사위를 누르면 보관함에 넣습니다.
-- 보관함을 마우스 오른쪽 단추로 누르면 그 종류를 하나 넣습니다. 상자에 그 종류가 없으면 아무 일도 없습니다.
+- 보관함을 마우스 오른쪽 버튼으로 누르면 그 종류를 하나 넣습니다. 상자에 그 종류가 없으면 아무 일도 없습니다.
 - 보관함을 길게 누르면 그 종류를 모두 넣습니다.
 
 ### 메뉴
 
-| 단추 | 하는 일 |
+| 버튼 | 하는 일 |
 |---|---|
 | 소리 | 효과음을 켜고 끕니다. |
 | 흔들기 | 흔들어 굴리기를 켜고 끕니다. |
@@ -453,14 +453,14 @@ D20, D12, D8 각각 1개, D6 3개, D4 2개 사용
 
 ### 13. 규칙 보기
 
-**아곤 대결**: 아곤의 판정입니다. D4를 뺀 것 중 높은 두 개에, 가장 높은 D4 하나를 더합니다. D4는 없어도 됩니다. 처음부터 들어 있는 규칙입니다.
+**아곤 대결**: 아곤의 판정입니다. D4를 뺀 것 중 높은 두 개에, 가장 높은 D4 하나를 더합니다. D4는 없어도 됩니다. 처음부터 들어 있는 샘플 규칙입니다.
 
 ```
 D6, D8, D10, D12 2개 이상, D4 0~2개 사용
 판정 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개
 ```
 
-**DnD 유리/불리**: 던전 앤 드래곤의 판정입니다. D20 두 개를 굴려 유리하면 높은 것을, 불리하면 낮은 것을 씁니다. 처음부터 들어 있는 규칙입니다.
+**DnD 유리/불리**: 던전 앤 드래곤의 판정입니다. D20 두 개를 굴려 유리하면 높은 것을, 불리하면 낮은 것을 씁니다. 처음부터 들어 있는 샘플 규칙입니다.
 
 ```
 D20 2개 사용
@@ -500,9 +500,9 @@ D6 4개 사용
 
 ## 코드
 
-웹사이트가 쓰는 파일은 맨 위의 `index.html` 하나이며, `src` 폴더의 원본에서 만들어집니다. `index.html`을 직접 고치지 마십시오.
+웹사이트가 쓰는 파일은 맨 위의 `index.html` 하나이며, `src` 폴더의 소스를 빌드해 만듭니다. `index.html`을 직접 고치지 마십시오.
 
-만들려면 Node.js가 필요합니다.
+빌드하려면 Node.js가 필요합니다.
 
 ```
 cd src
@@ -510,7 +510,7 @@ npm install
 npm run build
 ```
 
-| 원본 | 맡은 일 |
+| 소스 | 맡은 일 |
 |---|---|
 | `index.html`, `style.css` | 화면의 뼈대와 모양 |
 | `js/main.js` | 시작 |
@@ -525,7 +525,7 @@ npm run build
 | `js/motion.js` | 흔들기와 센서 권한 |
 | `js/menu.js` | 메뉴 |
 | `js/status.js` | 결과 종이와 알림 |
-| `js/rules.js` | 규칙 해석기 |
+| `js/rules.js` | 규칙 파서 |
 | `js/score.js` | 결과 계산과 손으로 그린 주사위 |
 | `js/log-book.js` | 기록 노트 |
 | `js/rule-book.js` | 규칙 노트 |
@@ -539,16 +539,16 @@ npm run build
 | `js/state.js` | 설정과 기록 저장 |
 | `js/util.js` | 여러 곳에서 쓰는 도구 |
 
-### 외부 라이브러리와 글꼴
+### 외부 라이브러리와 폰트
 
-저장소에는 들어 있지 않고, 앱을 열거나 만들 때 인터넷에서 받아 옵니다.
+저장소에는 들어 있지 않고, 앱을 열거나 빌드할 때 인터넷에서 받아 옵니다.
 
 | 이름 | 쓰는 곳 | 라이선스 |
 |---|---|---|
 | [three.js](https://threejs.org) r128 | 3D 그리기 | MIT, © three.js authors |
 | [Rapier](https://rapier.rs) 0.14.0 | 물리 계산 | Apache 2.0, Dimforge |
-| [Nunito](https://github.com/googlefonts/nunito) | 숫자 글꼴 | SIL Open Font License 1.1, © The Nunito Project Authors |
-| [esbuild](https://esbuild.github.io) | `index.html` 만들기 | MIT, © Evan Wallace |
+| [Nunito](https://github.com/googlefonts/nunito) | 숫자 폰트 | SIL Open Font License 1.1, © The Nunito Project Authors |
+| [esbuild](https://esbuild.github.io) | `index.html` 빌드 | MIT, © Evan Wallace |
 
 ### 효과음
 
@@ -556,3 +556,10 @@ npm run build
 
 - [Dice sounds (yatzy style)](https://freesound.org/people/2BACH/packs/11753/), 2BACH
 - [Dice Clacking Together and Rolling into a Soft Tray](https://freesound.org/people/WallyDM/sounds/815672/), WallyDM
+
+### 참고한 룰
+
+샘플 규칙에서 참고한 룰은 다음과 같습니다.
+
+- 아곤(AGON): 존 하퍼, 숀 니트너. 한국어판은 도서출판 초여명
+- 던전 앤 드래곤(Dungeons & Dragons): Wizards of the Coast

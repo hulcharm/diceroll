@@ -82,7 +82,7 @@ const page = {
 const noSensorMessage = () => page.state === 'unavailable' ? MESSAGES.blockedPage : MESSAGES.noSensor;
 
 /* 센서에 연결함. 누가 시작했는지에 따라 실패를 알리는 방식이 다름:
-   'open' 앱을 열자마자 조용히, 'touch' 켜 둔 상태에서 화면을 처음 만졌을 때, 'button' 흔들기 단추를 눌렀을 때 */
+   'open' 앱을 열자마자 조용히, 'touch' 켜 둔 상태에서 화면을 처음 만졌을 때, 'button' 흔들기 버튼을 눌렀을 때 */
 const connect = async startedBy => {
   const byButton = startedBy === 'button', atOpen = startedBy === 'open';
   if (listening || connecting || !enabled) return;

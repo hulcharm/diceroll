@@ -1,4 +1,4 @@
-/* 메뉴 열고 닫기와 메뉴 단추 */
+/* 메뉴 열고 닫기와 메뉴 버튼 */
 import {buildBins} from './bins.js';
 import {landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';

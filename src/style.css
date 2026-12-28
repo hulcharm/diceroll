@@ -34,7 +34,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   inset: 0;
   height: 100dvh;
   isolation: isolate;
-  overflow: hidden; /* 드나드는 노트와 단추가 띠 위로 보이지 않게 함 */
+  overflow: hidden; /* 드나드는 노트와 버튼이 띠 위로 보이지 않게 함 */
   overflow: clip;
 }
 /* 첫 화면을 그리기 전의 바탕 */
@@ -103,7 +103,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 .output { margin: 0 5px 0 7px; font-size: 16px; font-weight: 700; line-height: var(--row); overflow-wrap: anywhere; }
 .output b { margin-left: 2px; font: 900 31px/1 Nunito, Arial; vertical-align: -3px; }
 
-/* ---------- 메뉴 단추 ----------
+/* ---------- 메뉴 버튼 ----------
    화면 밖에서 한꺼번에 들어오고 나감. 언제나 노트보다 앞에 있음 */
 #menu-toggle {
   z-index: 2;
@@ -165,7 +165,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   transition: transform .22s var(--leave), visibility 0s .22s;
 }
 
-/* 단추 모서리의 작은 배지. 제자리에서 튀어나옴 */
+/* 버튼 모서리의 작은 배지. 제자리에서 튀어나옴 */
 .badge {
   position: absolute;
   z-index: 1;
@@ -393,7 +393,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 .low #delete-confirm { top: 61px; bottom: auto; transform-origin: 50% 0; } /* 위에 자리가 없으면 아래로 튀어나옴 */
 .low #delete-confirm:not(.up) { transform: translate(-50%, -30px) scale(.35); }
 .low #delete-confirm::after { top: -4px; bottom: auto; }
-/* 종이를 덮어 저장했을 때만, 살짝 튀어 올랐다가 다른 단추보다 늦게 나감 */
+/* 종이를 덮어 저장했을 때만, 살짝 튀어 올랐다가 다른 버튼보다 늦게 나감 */
 #app:not(.editor-controls) #editor-actions > #save-button.saved { animation: saved .72s; transition: visibility 0s .72s; }
 @keyframes saved {
   0% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .4, 1); }
