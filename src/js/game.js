@@ -218,6 +218,11 @@ export const putBack = die => {
   diceChanged();
   settle();
 };
+/* 가장 나중에 꺼낸 것을 넣음. 없으면 그대로 */
+export const putBackOne = kind => {
+  const die = sim.dice.filter(die => die.kind === kind && !die.flying).pop();
+  if (die) putBack(die);
+};
 export const putBackAll = kind => {
   sim.dice.filter(die => die.kind === kind && !die.flying).forEach((die, i) => setTimeout(putBack, i * 70, die));
 };

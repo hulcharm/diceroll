@@ -1,5 +1,5 @@
 /* 상자를 누르고 미는 손짓. 평소에는 굴리고, 메뉴가 열렸을 때는 주사위를 꺼내고 넣음 */
-import {putBack, putBackAll, roll, sim, takeOut} from './game.js';
+import {putBack, putBackAll, putBackOne, roll, sim, takeOut} from './game.js';
 import {openLogBook} from './menu.js';
 import {unlockSound} from './sound.js';
 import {isResultShown} from './status.js';
@@ -10,7 +10,7 @@ const isEditing = () => app.classList.contains('editing');
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const pointOf = event => ({x: event.clientX, y: event.clientY, time: event.timeStamp});
 
-/* ---------- 메뉴가 열렸을 때: 보관함은 꺼내기(길게 누르면 모두 넣기), 주사위는 넣기 ---------- */
+/* ---------- 메뉴가 열렸을 때: 보관함은 꺼내기(오른쪽 단추는 하나 넣기, 길게 누르면 모두 넣기), 주사위는 넣기 ---------- */
 const LONG_PRESS = 550, GRAB_RADIUS = 38;
 const raycaster = new THREE.Raycaster();
 let held = null;
@@ -34,7 +34,8 @@ const hold = event => {
   const {left, top, width, height} = canvas.getBoundingClientRect(), x = event.clientX - left, y = event.clientY - top;
   raycaster.setFromCamera({x: x / width * 2 - 1, y: 1 - y / height * 2}, camera);
   const kind = raycaster.intersectObjects(rack.children, true)[0]?.object.userData.kind;
-  held = {start: pointOf(event), kind, die: kind ? null : nearestDie(x, y, width, height)};
+  const isRight = event.button === 2 || event.button === 0 && event.ctrlKey; // 맥에서는 control을 누른 채 눌러도 오른쪽 단추
+  held = {start: pointOf(event), kind, isRight, die: kind ? null : nearestDie(x, y, width, height)};
   if (kind) held.timer = setTimeout(() => {
     held = null;
     putBackAll(kind);
@@ -44,7 +45,7 @@ const release = event => {
   const released = held;
   releaseHeld();
   if (!released || distance(released.start, pointOf(event)) > 14) return;
-  if (released.kind) takeOut(released.kind);
+  if (released.kind) (released.isRight ? putBackOne : takeOut)(released.kind);
   else if (released.die) putBack(released.die);
 };
 

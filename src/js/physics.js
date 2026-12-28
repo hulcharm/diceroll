@@ -144,6 +144,7 @@ export class DiceSim {
   remove(die) {
     this.world.removeRigidBody(die.body);
     this.dice.splice(this.dice.indexOf(die), 1);
+    if (!this.dice.length) this.moving = false;
   }
 
   /* ---------- 굴리기 ---------- */
