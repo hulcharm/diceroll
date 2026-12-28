@@ -1,0 +1,236 @@
+/* 주사위를 굴리고, 꺼내고, 넣음. 움직이는 것이 있을 때만 화면을 다시 그림 */
+import {BIN_TOP, binOf, moveLids, areLidsMoving, pointInBin} from './bins.js';
+import {KINDS} from './dice-kinds.js';
+import {createDieMesh} from './dice-mesh.js';
+import {random, vec} from './geometry.js';
+import {addRecord, nextNumber} from './log-book.js';
+import {DiceSim, STEP, TIME_SCALE} from './physics.js';
+import {parseRules} from './rules.js';
+import {scoreDice} from './score.js';
+import {sounds} from './sound.js';
+import {DEFAULT_RULE, MAX_DICE, save, state} from './state.js';
+import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} from './status.js';
+import {camera, canvas, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
+import {app, clamp, easeInOut, lerp} from './util.js';
+
+const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 420;
+
+export let sim = null;
+let rolling = false, settling = false; // settling: 굴림이 아니라 바닥에 내려앉는 중
+let unspentTime = 0; // 물리 계산으로 아직 쓰지 않은 시간
+let diceMoved = true;
+const flights = []; // 상자와 보관함 사이를 날아가는 주사위
+
+export const isRolling = () => rolling;
+
+/* ---------- 알림 ---------- */
+status.idleText = () => sim?.dice.length ? '' : '주사위를 선택하십시오';
+export const showIdleText = () => {
+  if (!rolling && !settling && !isResultShown()) showAlert(status.idleText());
+};
+
+/* ---------- 화면 ---------- */
+const render = () => {
+  updateView();
+  if (diceMoved) {
+    diceMoved = false;
+    renderer.shadowMap.needsUpdate = true;
+    for (const die of sim.dice) {
+      if (die.flying) continue;
+      const {x, y, z} = die.body.translation();
+      die.mesh.position.set(x, y, z);
+      die.mesh.quaternion.copy(sim.rotationOf(die));
+    }
+  }
+  renderer.render(scene, camera);
+};
+export const resizeTable = () => {
+  const isHidden = !canvas.clientWidth || !canvas.clientHeight;
+  if (isHidden || !sim || app.classList.contains('editing')) return; // 자판 때문에 화면이 줄어도 상자는 그대로 둠
+  fitTable();
+  const {width, height} = measureTable();
+  sim.setBox(width, height);
+  diceMoved = true;
+  render();
+};
+
+let request = 0, lastFrame = 0;
+export const wake = () => {
+  if (request) return;
+  lastFrame = performance.now();
+  request = requestAnimationFrame(drawFrame);
+};
+const drawFrame = now => {
+  const elapsed = clamp(now - lastFrame, 0, 34);
+  request = 0;
+  lastFrame = now;
+  if (rolling || settling || flights.length) diceMoved = true;
+  const stopped = (rolling || settling) && stepPhysics(elapsed);
+  const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed);
+  updateView();
+  moveFlights(elapsed);
+  sounds.diceHit(sim.impacts, now);
+  sim.impacts = [];
+  render();
+  if (stopped) {
+    const wasRoll = rolling;
+    rolling = settling = false;
+    if (wasRoll) finishRoll();
+  }
+  const busy = rolling || settling || viewMoving || lidsMoving || flights.length || areLidsMoving();
+  if (busy && !request) request = requestAnimationFrame(drawFrame);
+};
+/* 모두 멈췄으면 true */
+const stepPhysics = elapsed => {
+  unspentTime += elapsed / 1000 * TIME_SCALE;
+  while (unspentTime >= STEP) {
+    unspentTime -= STEP;
+    if (sim.step()) return true;
+  }
+  return false;
+};
+const moveView = elapsed => {
+  const target = view.open ? 1 : 0;
+  if (view.progress === target) return false;
+  view.progress = clamp(view.progress + (view.open ? elapsed / OPEN_TIME : -elapsed / CLOSE_TIME), 0, 1);
+  return view.progress !== target;
+};
+
+/* ---------- 굴리기 ---------- */
+/* direction은 화면에서 쏠리는 방향, strength는 0..1 */
+export const roll = (direction, strength) => {
+  if (!sim?.dice.length || view.open || sim.dice.some(die => die.flying)) return;
+  if (settling) {
+    settling = false;
+    sim.moving = false;
+  }
+  if (!rolling) showAlert('');
+  sim.kick(direction, clamp(strength, 0, 1));
+  if (rolling) return;
+  rolling = true;
+  unspentTime = 0;
+  wake();
+};
+/* 고른 규칙, 없으면 기본 규칙. 기본 규칙은 주사위가 하나면 쓰지 않음 */
+const activeRules = () => {
+  const chosen = state.rules[state.selectedRule], rules = chosen ? parseRules(chosen.text) : [];
+  if (rules.length) return rules;
+  return sim.dice.length > 1 ? parseRules(DEFAULT_RULE.text) : null;
+};
+const finishRoll = () => {
+  app.classList.remove('clean');
+  if (sim.result === 'weak') return showAlert('회전수가 부족합니다');
+  if (sim.result === 'stuck') return showAlert('기댄 주사위가 있습니다');
+  const record = scoreDice(sim.dice.map(({kind, value}) => ({kind, value})), activeRules());
+  showResult(record, nextNumber());
+  addRecord(record);
+};
+const settle = () => {
+  rolling = false;
+  settling = sim.dice.length > 0;
+  if (!settling) return;
+  sim.settle();
+  unspentTime = 0;
+  wake();
+};
+/* 처음 자세로 떠 있던 주사위를 바닥에 내려놓음 */
+export const landFloatingDice = () => {
+  const floats = sim.dice.some(die => die.body.translation().z > die.radius + 0.2);
+  if (!rolling && !settling && floats) settle();
+};
+
+/* ---------- 꺼내고 넣기 ---------- */
+const addMesh = die => {
+  die.mesh = createDieMesh(die.kind);
+  die.mesh.castShadow = die.mesh.receiveShadow = true;
+  scene.add(die.mesh);
+};
+const startFlight = (die, toTable) => {
+  const {x, y, z} = die.body.translation();
+  flights.push({
+    die, toTable, progress: 0, holdsLid: true,
+    tablePosition: vec(x, y, z), tableRotation: sim.rotationOf(die),
+    axis: vec(random() - 0.5, random() - 0.5, random() - 0.5).normalize(),
+  });
+  binOf(die.kind).users++;
+  die.flying = true;
+  if (toTable) die.mesh.scale.setScalar(0.001);
+  wake();
+};
+const moveFlights = elapsed => {
+  for (let i = flights.length; i--;) if (moveFlight(flights[i], elapsed)) flights.splice(i, 1);
+};
+/* 도착했으면 true */
+const moveFlight = (flight, elapsed) => {
+  const {die, toTable, tablePosition, tableRotation, axis} = flight, {kind, mesh} = die, bin = binOf(kind);
+  flight.progress = Math.min(1, flight.progress + elapsed / FLIGHT_TIME);
+  const inBin = toTable ? 1 - flight.progress : flight.progress; // 0은 상자, 1은 보관함 속
+  const small = 0.1 * rack.scale.x, aboveBin = pointInBin(kind, BIN_TOP + 0.42, -0.2);
+  if (inBin < 0.8) {
+    const t = easeInOut(inBin / 0.8);
+    mesh.position.copy(tablePosition).lerp(aboveBin, t);
+    mesh.position.z += Math.sin(Math.PI * t) * 1.6;
+    mesh.scale.setScalar(lerp(1, small, t));
+    mesh.quaternion.setFromAxisAngle(axis, t * 5).multiply(tableRotation);
+  } else {
+    mesh.position.copy(aboveBin).lerp(pointInBin(kind, 0.16, -0.04), (inBin - 0.8) / 0.2);
+    mesh.scale.setScalar(small);
+  }
+  if (flight.holdsLid && flight.progress >= (toTable ? 0.4 : 1)) {
+    flight.holdsLid = false;
+    bin.users--;
+  }
+  if (flight.progress < 1) return false;
+  if (toTable) {
+    mesh.scale.setScalar(1);
+    die.flying = false;
+    sim.impacts.push(5);
+    if (!die.hasRoom) settle();
+  } else {
+    scene.remove(mesh);
+    sounds.diceStored();
+    bin.clicks = true;
+  }
+  return true;
+};
+const diceChanged = () => {
+  if (rolling) { // 굴리는 도중에 넣고 빼면 그 굴림은 무효
+    sim.moving = false;
+    settle();
+  }
+  hideResult();
+  save();
+  showIdleText();
+};
+export const takeOut = kind => {
+  if (sim.dice.length >= MAX_DICE) return flashAlert('주사위가 가득 찼습니다');
+  const die = sim.add(kind);
+  addMesh(die);
+  state.counts[kind]++;
+  startFlight(die, true);
+  diceChanged();
+};
+export const putBack = die => {
+  if (die.flying || !sim.dice.includes(die)) return;
+  startFlight(die, false);
+  sim.remove(die);
+  state.counts[die.kind]--;
+  diceChanged();
+  settle();
+};
+export const putBackAll = kind => {
+  sim.dice.filter(die => die.kind === kind && !die.flying).forEach((die, i) => setTimeout(putBack, i * 70, die));
+};
+
+/* 물리 엔진을 불러온 다음 한 번 부름 */
+export const startGame = () => {
+  const {width, height} = measureTable();
+  sim = new DiceSim();
+  sim.setBox(width, height);
+  resizeTable();
+  sim.reset(KINDS.flatMap(kind => Array(state.counts[kind]).fill(kind)));
+  sim.dice.forEach(addMesh);
+  showIdleText();
+  diceMoved = true;
+  render();
+};

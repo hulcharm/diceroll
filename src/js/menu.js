@@ -1,0 +1,60 @@
+/* 메뉴 열고 닫기와 메뉴 단추 */
+import {buildBins} from './bins.js';
+import {landFloatingDice, sim, wake} from './game.js';
+import {releaseHeld} from './input.js';
+import {resizeLogBook, showLogBook} from './log-book.js';
+import {holdPencil, isHoldingPencil, resizeRuleBook, showRuleBook} from './rule-book.js';
+import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
+import {unlockSound} from './sound.js';
+import {save, state} from './state.js';
+import {view} from './table.js';
+import {$, app, isUp, setPressed} from './util.js';
+
+/* 노트는 한 번에 하나만 펼침. book은 'log', 'rules', null */
+const showBook = book => {
+  showLogBook(book === 'log');
+  showRuleBook(book === 'rules');
+  updateEditorMode();
+};
+const setMenuOpen = open => {
+  if (!sim) return;
+  if (open) buildBins();
+  view.open = open;
+  releaseHeld();
+  showBook(null);
+  app.classList.toggle('menu-open', open);
+  app.classList.remove('flashing', 'clean');
+  $('menu-toggle').setAttribute('aria-expanded', open);
+  if (open) landFloatingDice();
+  wake();
+};
+export const openLogBook = () => {
+  setMenuOpen(true);
+  showBook('log');
+};
+
+$('menu-toggle').onclick = () => {
+  unlockSound();
+  setMenuOpen(!view.open);
+};
+$('log-button').onclick = () => showBook(isUp('log-book') ? null : 'log');
+$('rules-button').onclick = () => showBook(isUp('rule-book') ? null : 'rules');
+$('sound-button').onclick = () => {
+  state.sound = !state.sound;
+  setPressed('sound-button', state.sound);
+  save();
+  unlockSound();
+};
+setPressed('sound-button', state.sound);
+
+addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !view.open) return;
+  if (app.classList.contains('editing')) closeEditor();
+  else if (isHoldingPencil()) holdPencil(false);
+  else setMenuOpen(false);
+});
+addEventListener('resize', () => {
+  resizeLogBook();
+  if (isUp('rule-book')) resizeRuleBook();
+  resizeEditor();
+});

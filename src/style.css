@@ -1,0 +1,472 @@
+:root {
+  color-scheme: dark;
+  --felt: #7d2230;
+  --ivory: #f4e7d2;
+  --burgundy: #5e1420;
+  --pen: #2c3c70;
+  --text: #2a201d;
+  --danger: #c23440;
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --leave: cubic-bezier(.5, 0, .8, .5);
+  --pop: cubic-bezier(.2, 1.9, .4, 1);
+}
+
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  margin: 0;
+  background: var(--felt);
+  color: #fff;
+  font: 16px/1.5 "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-touch-callout: none; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
+
+#app { position: fixed; inset: 0; height: 100dvh; }
+#tray { display: block; width: 100%; height: 100%; background: var(--felt); touch-action: none; }
+.glass {
+  position: absolute;
+  background: rgba(20, 14, 16, .42);
+  color: #fff;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------- 알림과 결과 ---------- */
+#alert {
+  top: calc(12px + var(--safe-top));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 11px;
+  border-radius: 16px;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#alert-text { padding: 0 3px; font-size: 14px; line-height: 1.35; word-break: keep-all; }
+.clean #alert, .menu-open:not(.flashing) #alert { visibility: hidden; }
+
+#result {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 7px;
+  right: 7px;
+  max-width: 520px;
+  margin: auto;
+  padding: calc(5px + var(--safe-top)) 0 4px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(#fdfbf3, #f9f5e9);
+  box-shadow: 0 2px 0 #cfc8b6, 0 3px 0 #f4efe2, 0 4px 0 #c9c1ae, 0 9px 16px rgba(0, 0, 0, .45);
+  transform: translateY(calc(-100% - 28px));
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform .2s cubic-bezier(.5, 0, .8, .4), visibility 0s .2s;
+}
+#app:not(.clean, .menu-open, .flashing) #result.down {
+  transform: none;
+  visibility: visible;
+  transition: transform .36s cubic-bezier(.16, .9, .3, 1);
+}
+#result::before { content: ""; position: absolute; top: 0; bottom: 0; left: 36px; width: 1.2px; background: rgba(205, 80, 80, .55); }
+#result-dice { padding: 0 8px 0 43px; background: linear-gradient(to top, #b9c6d6 1.2px, transparent 1.2px) 0 0/100% var(--row); }
+
+/* 손으로 그린 주사위와 출력. --row(줄 높이)는 showScore()가 정함 */
+.dice-row { position: relative; display: flex; flex-wrap: wrap; column-gap: 5px; color: var(--pen); }
+.dice-row svg {
+  flex: none;
+  height: var(--row);
+  overflow: visible;
+  fill: var(--pen);
+  stroke: var(--pen);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.number { position: absolute; top: calc(var(--row) - 21px); left: 0; width: 33px; font: 900 14px/1 Nunito, Arial; text-align: right; }
+.output { margin: 0 5px 0 7px; font-size: 16px; font-weight: 700; line-height: var(--row); overflow-wrap: anywhere; }
+.output b { margin-left: 2px; font: 900 31px/1 Nunito, Arial; vertical-align: -3px; }
+
+/* ---------- 메뉴 단추 ----------
+   화면 밖에서 한꺼번에 들어오고 나감. 언제나 노트보다 앞에 있음 */
+#menu-toggle {
+  z-index: 2;
+  right: 12px;
+  bottom: calc(12px + var(--safe-bottom));
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+.menu-open #menu-toggle { background: var(--ivory); color: var(--burgundy); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+#menu, #editor-menu { position: absolute; z-index: 2; left: 12px; bottom: calc(12px + var(--safe-bottom)); display: flex; gap: 5px; }
+#menu, #editor-menu, #editor-actions { pointer-events: none; }
+:is(#menu, #editor-menu, #editor-actions) > * { pointer-events: auto; }
+@media (min-width: 460px) { /* 보관함보다 화면이 넓으면 가운데에 둠 */
+  #menu, #editor-menu { left: 0; right: 0; width: max-content; margin: auto; }
+}
+
+.tool {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #3a2720;
+  color: #b9aaa2;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+:is(.tool, .badge) svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.tool span { pointer-events: none; }
+.tool[aria-pressed=true] { background: var(--ivory); color: var(--burgundy); }
+.tool[aria-pressed=true] .off, .tool[aria-pressed=false] .on { display: none; }
+
+:is(#menu, #editor-menu, #editor-actions) > .tool, #menu-toggle {
+  transition: transform .34s cubic-bezier(.2, .95, .3, 1), visibility 0s;
+}
+#app:is(:not(.menu-open), .editor-controls) #menu > .tool,
+#app:not(.editor-controls) #editor-menu > .tool,
+.clean #menu-toggle {
+  transform: translateY(calc(92px + var(--safe-bottom)));
+  visibility: hidden;
+  transition: transform .22s var(--leave), visibility 0s .22s;
+}
+
+/* 단추 모서리의 작은 배지. 제자리에서 튀어나옴 */
+.badge {
+  position: absolute;
+  z-index: 1;
+  top: -9px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  transition: transform .3s var(--delay) var(--pop), visibility 0s var(--delay);
+}
+.badge.off { transform: scale(0); visibility: hidden; transition: transform .12s ease-in, visibility 0s .12s; }
+.badge svg { width: 16px; height: 16px; stroke-width: 2.2; }
+#wipe-badge { --delay: .16s; left: 152px; background: var(--danger); }
+#pencil-badge { --delay: .1s; left: 209px; background: var(--pen); }
+
+.bubble {
+  position: absolute;
+  z-index: 3;
+  left: 165px;
+  bottom: 70px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+  transform: translate(-50%, 34px) scale(.35);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition: transform .15s ease-in, opacity .12s, visibility 0s .15s;
+}
+.bubble.up {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  visibility: visible;
+  transition: transform .26s cubic-bezier(.2, 1.5, .4, 1), opacity .1s;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+#pencil-hint { left: 222px; display: grid; place-items: center; background: var(--pen); cursor: default; }
+
+/* ---------- 노트 ---------- */
+.book {
+  position: absolute;
+  z-index: 1;
+  left: 7px;
+  right: 7px;
+  bottom: calc(76px + var(--safe-bottom));
+  max-width: 520px;
+  height: min(492px, calc(100dvh - 154px));
+  height: calc(52px + round(down, min(440px, 100dvh - 206px), 44px)); /* 줄 높이 44px에 맞춤 */
+  margin: auto;
+  outline: none;
+  transform: translateY(calc(100% + 90px + var(--safe-bottom)));
+  visibility: hidden;
+  touch-action: none;
+  transition: transform .24s cubic-bezier(.5, 0, .8, .4), visibility 0s .24s;
+}
+.book.up { transform: none; visibility: visible; transition: transform .34s cubic-bezier(.15, .85, .3, 1); }
+.book > * { position: absolute; }
+.cover {
+  inset: 6px -3px -5px;
+  border-radius: 5px 5px 9px 9px;
+  background: linear-gradient(#a98a60, #8d6f49);
+  box-shadow: 0 9px 16px rgba(0, 0, 0, .5);
+}
+.pad, #log-page, .grid { inset: 8px 0 0; border-radius: 4px 4px 7px 7px; }
+.pad { background: #efeadc; box-shadow: 0 2px 0 #cfc8b6, 0 3px 0 #f4efe2, 0 4px 0 #c9c1ae; }
+:is(#log-page, .grid)::after { /* 들린 종이가 드리우는 그늘 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #1a1208;
+  opacity: var(--shade, 0);
+  pointer-events: none;
+}
+.rings { z-index: 3; top: -12px; left: 0; pointer-events: none; }
+.flying { z-index: 4; pointer-events: none; }
+
+#log-page { overflow: hidden; pointer-events: none; }
+#log-ink { display: block; width: 100%; height: 100%; }
+#log-text { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* ---------- 규칙 노트 ----------
+   모눈 한 칸은 22px. 글은 모눈에 줄을 맞춤 */
+.grid {
+  --line: rgba(120, 150, 190, .24);
+  overflow: hidden;
+  background: #fbfaf3;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-position: 0 10px, 10px 0;
+  background-size: 22px 22px;
+  color: var(--text);
+  color-scheme: light;
+}
+.editing .grid { --line: rgba(120, 150, 190, .15); }
+#rule-list, #editor { position: absolute; inset: 24px 0 0; }
+
+/* 보이는 글자는 #rule-ink에 그리고, 진짜 글자는 자리와 누르기만 맡음. 그릴 색은 --text */
+#rule-ink { position: absolute; top: 0; left: 0; pointer-events: none; }
+#rule-list :is(strong, small, button) { color: transparent; }
+#rule-list svg { opacity: 0; }
+#rule-list strong { --text: var(--pen); }
+#rule-list .error { --text: #b3202e; }
+#rule-list.away, #rule-list.away * { visibility: hidden; }
+
+.rule-page { position: absolute; inset: 0; width: calc(32px + round(down, 100% - 46px, 22px)); padding: 30px 0 0 32px; }
+.rule-page:not(.on) { visibility: hidden; }
+.rule { display: flex; margin-bottom: 22px; }
+.rule-button { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-height: 44px; line-height: 22px; text-align: left; }
+.rule strong { position: relative; width: fit-content; max-width: 100%; font-size: 17px; overflow-wrap: anywhere; }
+.rule strong svg { position: absolute; top: -3px; left: calc(-7% - 8px); display: none; width: calc(116% + 17px); height: 28px; }
+.rule-button[aria-checked=true] svg { display: block; }
+.rule small { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#new-rule { display: block; width: 100%; height: 44px; margin: -11px 0; }
+#rule-book:not(.flagged) #new-rule { visibility: hidden; }
+
+#flag-tabs { top: 8px; left: -44px; pointer-events: none; }
+#rule-book.flagged::before { content: ""; position: absolute; top: 8px; bottom: 0; left: -10px; width: 10px; } /* 튀어나온 플래그도 눌림 */
+
+/* 심 끝이 장 번호의 왼쪽 위에 놓임. 드나들 때는 (--pivot-x, --pivot-y)를 축으로 돎. 값은 placePencil()이 정함 */
+#pencil {
+  --angle: var(--turn);
+  position: absolute;
+  z-index: 1;
+  width: 440px;
+  height: 28px;
+  margin-top: -14px;
+  transform: translate(var(--pivot-x), var(--pivot-y)) rotate(var(--angle)) translate(calc(-1 * var(--pivot-x)), calc(-1 * var(--pivot-y))) rotate(-66deg);
+  transform-origin: 0 50%;
+  visibility: hidden;
+  filter: drop-shadow(7px 5px 4px rgba(30, 18, 8, .4));
+  pointer-events: none;
+  transition: transform .32s cubic-bezier(.5, 0, .85, .55), visibility 0s .32s;
+}
+#pencil.on:not(.aside) {
+  --angle: 0deg;
+  visibility: visible;
+  transition: transform .56s cubic-bezier(.3, .45, .35, 1), visibility 0s;
+}
+#pencil svg { display: block; }
+
+/* ---------- 규칙 적는 화면 ---------- */
+#editor { display: flex; flex-direction: column; padding: 0 14px 0 32px; overflow-y: auto; overscroll-behavior: none; }
+#editor > * { flex: none; }
+/* 브라우저가 화면을 끌지 못하게 함. 글이 길 때의 스크롤은 rule-editor.js가 함 */
+.editing, .editing :is(#editor, #editor *, #editor-actions, #editor-actions *, #editor-menu, #editor-menu *, #keyword-note, #keyword-note *, #menu-toggle) {
+  touch-action: none;
+}
+#editor :is(input, textarea) {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  caret-color: var(--pen);
+  -webkit-user-select: text;
+  user-select: text;
+}
+#editor :is(input, textarea):focus { background: rgba(255, 255, 255, .75); }
+#editor ::placeholder { color: #7d7780; }
+.name-row { display: flex; height: 30px; }
+#editor #rule-name {
+  flex: 1;
+  height: 31px;
+  margin: 0 40px 0 22px;
+  padding: 6px 0 0;
+  border-bottom: 1.6px solid var(--pen);
+  color: var(--pen);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+#editor #rule-text { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; font-size: 16px; line-height: 22px; resize: none; }
+#rule-note { /* 비어 있어도 자리를 지켜, 아래의 내용이 움직이지 않음 */
+  height: 22px;
+  margin: 0;
+  overflow: hidden;
+  color: #b3202e;
+  font-size: 13px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#rule-note.soft { color: #6a6470; }
+#preview { padding: 0 0 7px; border-top: 1.4px dashed rgba(44, 60, 112, .45); }
+#preview-title { margin: 0; color: #5b5560; font-size: 12px; line-height: 21px; }
+#preview-dice { column-gap: 4px; transition: opacity .15s; }
+#preview-dice.outdated { opacity: .32; }
+#preview-dice .output { font-size: 14px; }
+#preview-dice .output b { font-size: 24px; }
+
+/* 취소, 삭제, 저장. 높이(--top)는 placeActions()가 정함 */
+#editor-actions { position: absolute; z-index: 3; top: 6px; left: 12px; right: 12px; display: flex; justify-content: space-between; max-width: 510px; margin: auto; }
+#editor-actions .tool { background: var(--ivory); color: var(--burgundy); box-shadow: 0 1px 5px rgba(0, 0, 0, .35); }
+#editor-actions #delete-button { background: var(--danger); color: #fff; }
+#app:not(.editor-controls) #editor-actions > .tool {
+  transform: translateY(calc(-80px - var(--top, 60vh)));
+  visibility: hidden;
+  transition: transform .26s var(--leave), visibility 0s .26s;
+}
+#delete-confirm { bottom: 61px; left: 50%; }
+.low #delete-confirm { top: 61px; bottom: auto; transform-origin: 50% 0; } /* 위에 자리가 없으면 아래로 튀어나옴 */
+.low #delete-confirm:not(.up) { transform: translate(-50%, -30px) scale(.35); }
+.low #delete-confirm::after { top: -4px; bottom: auto; }
+/* 종이를 덮어 저장했을 때만, 살짝 튀어 올랐다가 다른 단추보다 늦게 나감 */
+#app:not(.editor-controls) #editor-actions > #save-button.saved { animation: saved .72s; transition: visibility 0s .72s; }
+@keyframes saved {
+  0% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .4, 1); }
+  30% { transform: scale(1.18); }
+  62% { transform: none; animation-timing-function: var(--leave); }
+  100% { transform: translateY(calc(-80px - var(--top, 60vh))); }
+}
+
+/* ---------- 포스트잇 ----------
+   키워드는 왼쪽, 쓰는 법은 오른쪽 화면 밖에서 날아와 붙음. 높이는 placeNotes()가 정함 */
+#sticky-notes { z-index: 3; top: 45%; bottom: 9px; left: -5px; right: -5px; display: flex; align-items: flex-start; pointer-events: none; }
+.tearing #sticky-notes { z-index: 5; }
+.sticky-note {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  color: var(--text);
+  color-scheme: light;
+  visibility: hidden;
+  transition: transform .24s var(--leave), visibility 0s .24s;
+}
+.sticky-note::before, .sticky-note::after { content: ""; position: absolute; z-index: -1; inset: 0; }
+.sticky-note::before { /* 위쪽만 붙어 아래쪽이 들린 종이 */
+  background: linear-gradient(
+    rgba(70, 50, 0, .13), rgba(70, 50, 0, .04) 12px, transparent 17px, transparent 68%,
+    rgba(255, 255, 255, .42) calc(100% - 17px), rgba(60, 45, 10, .05) calc(100% - 5px), rgba(60, 45, 10, .15)
+  ), var(--paper);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, .2);
+}
+.sticky-note::after { z-index: -2; top: 55%; bottom: -3px; background: rgba(30, 20, 5, .5); filter: blur(4px); } /* 들린 쪽의 그림자 */
+#app.editor-controls.notes-in .sticky-note.on {
+  transform: rotate(var(--tilt));
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform .44s cubic-bezier(.2, 1.12, .42, 1), visibility 0s;
+}
+
+#keyword-note { --paper: #f9e992; --tilt: -1.3deg; flex: none; width: 142px; transform: translateX(-75vw) rotate(-14deg); }
+#keyword-note::before { border-bottom-right-radius: 128px 8px; }
+#keyword-note::after { left: 9px; right: 4px; transform: rotate(1.6deg); transform-origin: 0 100%; }
+#keywords { display: grid; flex: 1; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 13px 7px; }
+#keywords button { height: 29px; border-radius: 3px; background: rgba(120, 85, 0, .13); font-size: 13px; font-weight: 600; white-space: nowrap; }
+#keywords button:active { background: rgba(120, 85, 0, .3); }
+
+#help-note {
+  --paper: #d5e9ed;
+  --tilt: .8deg;
+  width: calc(100% - 147px);
+  max-height: calc(100% - 11px);
+  margin: 11px 0 0 auto;
+  transform: translateX(75vw) rotate(12deg);
+}
+#help-note::before { border-bottom-left-radius: 190px 9px; }
+#help-note::after { left: 4px; right: 10px; transform: rotate(-1.2deg); transform-origin: 100% 100%; }
+#help {
+  flex: 1;
+  margin: 10px 0 11px;
+  padding: 0 10px;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  font-size: 13.5px;
+  line-height: 19px;
+  word-break: keep-all;
+  touch-action: pan-y;
+}
+#help h3 { margin: 9px 0 1px; color: var(--pen); font-size: 14.5px; }
+#help h3:first-child { margin-top: 0; }
+#help dl { margin: 0; }
+#help dt { padding: 3px 0 0 6px; font-weight: 700; }
+#help dd { margin: 0; padding: 0 0 4px 6px; color: #454f56; }
+
+.short #keyword-note { width: 174px; } /* 세로 자리가 모자랄 때 */
+.short #keywords { grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 10px 5px; }
+.short #keywords button { height: 25px; font-size: 12px; letter-spacing: -.4px; }
+.short #help-note { width: calc(100% - 178px); max-height: calc(100% - 7px); margin-top: 7px; }
+
+@media (min-width: 920px) { /* 넓은 화면에서는 노트의 양옆에 붙임 */
+  #sticky-notes { top: 58px !important; left: -204px; right: -286px; }
+  #keyword-note { width: 210px; margin-top: 26px; }
+  #keywords { gap: 5px; padding: 15px 9px 16px; }
+  #keywords button { height: 32px; font-size: 14px; }
+  #help-note { width: 300px; max-height: 100%; margin-top: 0; }
+  #help-note::before { border-bottom-left-radius: 260px 11px; }
+  #help { font-size: 14px; line-height: 21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pencil, #result, .book, .bubble, .badge, .tool, .sticky-note, #menu-toggle { transition: none !important; }
+  #app #editor-actions > #save-button.saved { animation: none; }
+}

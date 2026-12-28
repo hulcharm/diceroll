@@ -1,0 +1,135 @@
+/* 주사위 보관함 여섯 개. 뚜껑 위의 주사위가 종류를 알려 줌 */
+import {KINDS, sidesOf} from './dice-kinds.js';
+import {createDieMesh, numberFont} from './dice-mesh.js';
+import {random, rotationShowing, shapeOf, vec} from './geometry.js';
+import {sounds} from './sound.js';
+import {camera, createSlab, matte, rack, renderer, scene} from './table.js';
+import {clamp, createCanvas, easeInOut, gradient} from './util.js';
+
+const WIDTH = 0.6, DEPTH = 0.5, HEIGHT = 0.46;
+const LID_TIME = 170, LID_ANGLE = 1.05;
+const TEXTURE = 360;
+
+const plastic = {side: matte('#d0d4d8', 0.35), inner: matte('#8d9296', 0.6), lid: matte('#dadee1', 0.3)};
+const bins = {}; // 종류마다 {group, lid, opened: 0..1, users: 드나드는 주사위 수, clicks: 닫힐 때 소리를 낼지}
+let parts = null;
+
+/* 속이 뿌옇게 비치는 플라스틱. fill은 주사위가 차 있는 높이(0..1) */
+const paintHaze = (width, height, fill) => {
+  const h = Math.round(TEXTURE * height / width), [canvas, c] = createCanvas(TEXTURE, h, 1);
+  const blob = (x, y, radius, color, alpha) => {
+    const fade = c.createRadialGradient(x, y, 0, x, y, radius);
+    for (const [at, opacity] of [[0, alpha], [0.55, alpha * 0.75], [1, 0]]) fade.addColorStop(at, `rgba(${color},${opacity})`);
+    c.fillStyle = fade;
+    c.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  };
+  c.fillStyle = '#d3d7da';
+  c.fillRect(0, 0, TEXTURE, h);
+  if (fill) {
+    c.fillStyle = gradient(c, [0, h * (1 - fill) - 20, 0, h], [[0, 'rgba(150,152,155,0)'], [0.25, 'rgba(150,153,158,.38)'], [1, 'rgba(142,145,150,.46)']]);
+    c.fillRect(0, 0, TEXTURE, h);
+    for (let row = 0; row * 52 < h * fill + 20; row++) for (let i = -1; i < 7; i++) {
+      const x = i * 62 + (row % 2) * 31 + (random() - 0.5) * 22, y = h - 14 - row * 50 + (random() - 0.5) * 18;
+      blob(x, y, 40, '252,246,232', 0.62);
+      if (random() < 0.4) blob(x, y, 22, '150,95,100', 0.1);
+    }
+  } else for (let i = 0; i < 16; i++) blob(random() * TEXTURE, random() * h, 48, '248,242,230', 0.2);
+  c.fillStyle = gradient(c, [0, 0, 250, h], [[0, 'rgba(255,255,255,.4)'], [0.45, 'rgba(255,255,255,.05)'], [1, 'rgba(255,255,255,0)']]);
+  c.fillRect(0, 0, TEXTURE, h);
+  return [canvas, c];
+};
+const paintLabel = (c, text, canvasHeight) => {
+  const width = TEXTURE * 0.66, height = canvasHeight * 0.46, left = (TEXTURE - width) / 2, top = canvasHeight * 0.35;
+  const right = left + width, bottom = top + height, corner = 14;
+  c.save();
+  Object.assign(c, {shadowColor: 'rgba(0,0,0,.28)', shadowBlur: 7, shadowOffsetY: 2, fillStyle: '#fdfaf3'});
+  c.beginPath();
+  c.moveTo(left + corner, top);
+  c.arcTo(right, top, right, bottom, corner);
+  c.arcTo(right, bottom, left, bottom, corner);
+  c.arcTo(left, bottom, left, top, corner);
+  c.arcTo(left, top, right, top, corner);
+  c.fill();
+  c.restore();
+  Object.assign(c, {fillStyle: '#5e1420', font: numberFont(108), textAlign: 'center', textBaseline: 'middle'});
+  c.fillText(text, TEXTURE / 2, top + height / 2 + 7);
+};
+const textured = canvas => {
+  const map = new THREE.CanvasTexture(canvas);
+  map.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({map});
+};
+const layFlat = geometry => geometry.rotateX(-Math.PI / 2);
+const createParts = () => ({ // 여섯 개가 같은 모양을 나눠 씀
+  body: layFlat(createSlab({
+    width: WIDTH, height: DEPTH, corner: 0.06, depth: HEIGHT, bevel: 0.012, hole: {width: WIDTH - 0.07, height: DEPTH - 0.07, corner: 0.04},
+  })),
+  floor: layFlat(createSlab({width: WIDTH - 0.05, height: DEPTH - 0.05, corner: 0.04, depth: 0.04, bevel: 0.008})),
+  front: new THREE.PlaneGeometry(WIDTH - 0.05, HEIGHT - 0.05),
+  lid: layFlat(createSlab({width: WIDTH + 0.05, height: DEPTH + 0.05, corner: 0.075, depth: 0.085, bevel: 0.02})),
+  lidTop: layFlat(new THREE.PlaneGeometry(WIDTH - 0.05, DEPTH - 0.05)),
+  lidHaze: textured(paintHaze(WIDTH, DEPTH, 0)[0]),
+});
+
+const createBin = kind => {
+  parts ||= createParts();
+  const group = new THREE.Group(), lid = new THREE.Group(), offset = KINDS.indexOf(kind) - 2.5;
+  const add = (parent, mesh, x, y, z) => {
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  group.position.set(offset * 0.665, 0, -0.085 * offset * offset);
+  group.rotation.set(0.62, offset * 0.075, 0, 'YXZ');
+  add(group, new THREE.Mesh(parts.body, [plastic.side, plastic.inner]), 0, 0, 0);
+  add(group, new THREE.Mesh(parts.floor, plastic.inner), 0, 0.01, 0);
+  const [canvas, c] = paintHaze(WIDTH, HEIGHT, 0.72);
+  paintLabel(c, kind, canvas.height);
+  add(group, new THREE.Mesh(parts.front, textured(canvas)), 0, HEIGHT / 2, DEPTH / 2 + 0.002);
+
+  add(group, lid, 0, HEIGHT, DEPTH / 2); // 경첩은 앞쪽. 굴리는 상자 쪽이 열려 속이 보이지 않음
+  add(lid, new THREE.Mesh(parts.lid, plastic.lid), 0, 0, -DEPTH / 2);
+  add(lid, new THREE.Mesh(parts.lidTop, parts.lidHaze), 0, 0.0865, -DEPTH / 2);
+  const {faces, height, radius} = shapeOf(kind), scale = 0.198 / radius;
+  const ornament = add(lid, createDieMesh(kind), 0, 0.088 + height * scale, -DEPTH / 2);
+  ornament.scale.setScalar(scale);
+  ornament.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))
+    .multiply(rotationShowing(kind, faces.find(face => face.value === sidesOf(kind))));
+
+  group.traverse(object => { object.userData.kind = kind; });
+  rack.add(group);
+  return {group, lid, opened: 0, users: 0, clicks: false};
+};
+export const binOf = kind => bins[kind] ||= createBin(kind);
+export const buildBins = () => KINDS.forEach(binOf);
+/* 메뉴를 처음 열 때 멈칫하지 않도록 틈틈이 미리 만듦 */
+export const prepareBins = () => KINDS.forEach((kind, i) => setTimeout(() => {
+  binOf(kind);
+  if (i < KINDS.length - 1) return;
+  const wasVisible = rack.visible;
+  rack.visible = true;
+  renderer.compile(scene, camera);
+  rack.visible = wasVisible;
+}, 300 + i * 90));
+
+/* 보관함 입구에서 y만큼 위, z만큼 앞의 자리 */
+export const pointInBin = (kind, y, z) => binOf(kind).group.localToWorld(vec(0, y, z));
+export const BIN_TOP = HEIGHT;
+
+/* 뚜껑을 움직임. 아직 움직이는 뚜껑이 있으면 true */
+export const moveLids = elapsed => {
+  let moving = false;
+  for (const bin of Object.values(bins)) {
+    const target = bin.users ? 1 : 0;
+    if (bin.opened === target) continue;
+    bin.opened = clamp(bin.opened + (target ? elapsed : -elapsed) / LID_TIME, 0, 1);
+    bin.lid.rotation.x = LID_ANGLE * easeInOut(bin.opened);
+    if (!bin.opened && bin.clicks) {
+      bin.clicks = false;
+      sounds.lidClosed();
+    }
+    moving = true;
+  }
+  return moving;
+};
+export const areLidsMoving = () => Object.values(bins).some(bin => bin.opened !== (bin.users ? 1 : 0));

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>주사위</title>
+<meta name="description" content="휴대폰을 흔들거나 화면을 밀어 굴리는 3D 주사위. D4부터 D20까지 함께 굴리고, 규칙을 적어 결과를 계산합니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#7d2230">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&display=block&text=0123456789D.%2F%2C%3F%E2%88%92">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js">
+<!-- style.css -->
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="trash-icon" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
+</svg>
+
+<div id="app">
+  <canvas id="tray" role="img" aria-label="주사위를 굴리는 공간. 휙 밀면 굴러갑니다"></canvas>
+  <div id="alert" class="glass" role="status"><div id="alert-text">불러오는 중</div></div>
+  <div id="result"><div id="result-dice" class="dice-row" role="status"></div></div>
+
+  <button id="menu-toggle" class="glass" aria-label="설정" aria-expanded="false">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27.3 9.5v13L16 29 4.7 22.5v-13zM16 9.5 23 21H9zM16 3v6.5M4.7 9.5 16 9.5l11.3 0M4.7 22.5 9 21M27.3 22.5 23 21M16 29 9 21M16 29l7-8M4.7 9.5 9 21M27.3 9.5 23 21"/></svg>
+  </button>
+
+  <div id="log-book" class="book" tabindex="0" role="region" aria-label="기록 노트">
+    <div class="cover"></div>
+    <div class="pad"></div>
+    <div id="log-page">
+      <canvas id="log-ink" aria-hidden="true"></canvas>
+      <p id="log-text"></p>
+    </div>
+    <canvas id="log-flying" class="flying" aria-hidden="true" hidden></canvas>
+    <canvas id="log-rings" class="rings" aria-hidden="true"></canvas>
+  </div>
+
+  <div id="menu">
+    <button id="sound-button" class="tool">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="on"><path d="M3.5 9.5v5H7l4.5 4v-13L7 9.5z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.5a7.8 7.8 0 0 1 0 11"/></g>
+        <g class="off"><path d="M3.5 9.5v5H7l4.5 4v-13L7 9.5zM15.5 9.5l5 5M20.5 9.5l-5 5"/></g>
+      </svg>
+      <span>소리</span>
+    </button>
+    <button id="shake-button" class="tool">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="on"><rect x="8" y="4.5" width="8" height="15" rx="2" fill="currentColor" transform="rotate(14 12 12)"/><path d="M4.8 7.5v6M2.2 9v3M19.2 10.5v6M21.8 12v3"/></g>
+        <g class="off"><rect x="8" y="4.5" width="8" height="15" rx="2"/><path d="M4.5 4.5l15 15"/></g>
+      </svg>
+      <span>흔들기</span>
+    </button>
+    <button id="log-button" class="tool" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3.2"/><path d="M8.5 6H20M8.5 12H20M8.5 18H20"/></svg>
+      <span>기록</span>
+    </button>
+    <button id="pencil-badge" class="badge off" aria-label="규칙 수정, 추가" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4.5L16.5 4 20 7.5 9.5 18zM14 6.5l3.5 3.5"/></svg>
+    </button>
+    <div id="pencil-hint" class="bubble" role="note">수정/추가</div>
+    <button id="wipe-badge" class="badge off" aria-label="기록 삭제" aria-expanded="false"><svg aria-hidden="true"><use href="#trash-icon"/></svg></button>
+    <button id="rules-button" class="tool" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14M5 14.5h14M10 4.5l-2 15M16 4.5l-2 15"/></svg>
+      <span>규칙</span>
+    </button>
+    <button id="wipe-confirm" class="bubble">기록 삭제</button>
+  </div>
+
+  <div id="rule-book" class="book" tabindex="0" role="region" aria-label="규칙 노트">
+    <div class="cover"></div>
+    <div class="pad"></div>
+    <div class="grid">
+      <div id="rule-list">
+        <canvas id="rule-ink" aria-hidden="true"></canvas>
+        <div id="rule-pages" role="radiogroup" aria-label="쓸 규칙"></div>
+      </div>
+      <div id="editor" role="dialog" aria-label="규칙 적기" hidden>
+        <div class="name-row"><input id="rule-name" autocomplete="off" aria-label="규칙 이름" placeholder="규칙 이름" maxlength="20" enterkeyhint="done"></div>
+        <textarea id="rule-text" rows="2" aria-label="규칙 내용" placeholder="출력 = 높은 2개" maxlength="1000" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <p id="rule-note" role="status"></p>
+        <div id="preview">
+          <p id="preview-title"></p>
+          <div id="preview-dice" class="dice-row"></div>
+        </div>
+      </div>
+    </div>
+    <canvas id="flag-tabs" aria-hidden="true" hidden></canvas>
+    <canvas id="rule-rings" class="rings" aria-hidden="true"></canvas>
+    <canvas id="rule-flying" class="flying" aria-hidden="true" hidden></canvas>
+    <div id="sticky-notes">
+      <div id="keyword-note" class="sticky-note">
+        <div id="keywords" role="group" aria-label="키워드"></div>
+      </div>
+      <div id="help-note" class="sticky-note">
+        <div id="help" role="region" aria-label="쓰는 법" tabindex="-1">
+          <h3>출력</h3>
+          <dl>
+            <dt>출력 = 높은 2개</dt> <dd>= 왼쪽은 화면에 나올 이름입니다.</dd>
+            <dt>높은 2개</dt> <dd>이름 없이 값만 출력합니다.</dd>
+            <dt>명중 = D20 중 높은 1개<br>피해 = 나머지 합</dt> <dd>줄을 바꿔 적으면 줄마다 따로 출력합니다.</dd>
+          </dl>
+          <h3>종류로 고르기</h3>
+          <dl>
+            <dt>모두 합</dt> <dd>모든 주사위의 결과를 더합니다.</dd>
+            <dt>D6 합</dt> <dd>D6의 결과를 더합니다.</dd>
+            <dt>D6, D8 합</dt> <dd>D6와 D8의 결과를 더합니다.</dd>
+            <dt>D4 아닌 것 합</dt> <dd>D4를 뺀 나머지 주사위의 결과를 더합니다.</dd>
+            <dt>나머지 합</dt> <dd>윗줄과 같은 줄 앞쪽에서 쓰이지 않은 주사위의 결과를 더합니다.</dd>
+          </dl>
+          <h3>결과로 고르기</h3>
+          <dl>
+            <dt>6 이상 개수</dt> <dd>결과가 6 이상인 주사위를 셉니다.</dd>
+            <dt>3 이하 개수</dt> <dd>결과가 3 이하인 주사위를 셉니다.</dd>
+            <dt>6 초과 개수</dt> <dd>결과가 6보다 큰 주사위를 셉니다.</dd>
+            <dt>3 미만 개수</dt> <dd>결과가 3보다 작은 주사위를 셉니다.</dd>
+            <dt>3~5 개수</dt> <dd>결과가 3 이상 5 이하인 주사위를 셉니다.</dd>
+            <dt>6인 것 개수</dt> <dd>결과가 딱 6인 주사위를 셉니다.</dd>
+          </dl>
+          <h3>순위로 고르기</h3>
+          <dl>
+            <dt>높은 2개</dt> <dd>가장 높은 결과 두 개를 더합니다.</dd>
+            <dt>낮은 1개</dt> <dd>가장 낮은 결과 하나를 출력합니다.</dd>
+          </dl>
+          <h3>이어서 고르기</h3>
+          <dl>
+            <dt>D6 중 높은 2개</dt> <dd>D6의 결과 중 높은 두 개를 더합니다.</dd>
+            <dt>D6 중 3 이상 중 높은 2개</dt> <dd>D6의 결과 중 3 이상만 남기고, 그중 높은 두 개를 더합니다.</dd>
+          </dl>
+          <h3>괄호로 묶기</h3>
+          <dl>
+            <dt>(D4와 D6) 아닌 것</dt> <dd>D4도 D6도 아닌 주사위를 고릅니다.</dd>
+            <dt>D4와 (6 이상)</dt> <dd>D4에, 결과가 6 이상인 주사위를 보탭니다.</dd>
+            <dt>10 - (D4 합 + 2)</dt> <dd>괄호 안을 먼저 계산합니다.</dd>
+          </dl>
+          <h3>계산하기</h3>
+          <dl>
+            <dt>D6 합</dt> <dd>D6의 결과를 모두 더합니다.</dd>
+            <dt>D6</dt> <dd>계산을 적지 않으면 합입니다.</dd>
+            <dt>D6 개수</dt> <dd>D6가 몇 개인지 셉니다.</dd>
+            <dt>D20 각각</dt> <dd>D20의 결과를 더하지 않고 하나씩 출력합니다.</dd>
+          </dl>
+          <h3>더하고 빼기</h3>
+          <dl>
+            <dt>높은 1개 + 5</dt> <dd>가장 높은 결과에 5를 더합니다.</dd>
+            <dt>D8 합 - D4 합</dt> <dd>D8의 합에서 D4의 합을 뺍니다.</dd>
+            <dt>D20 각각 + 4</dt> <dd>D20의 결과마다 4를 더합니다.</dd>
+          </dl>
+          <h3>말하듯이 적기</h3>
+          <dl>
+            <dt>D8과 D6 중에서 높은 것 2개</dt> <dd>조사를 붙여도 됩니다.</dd>
+            <dt>6 이상인 D6의 개수</dt> <dd>꾸미는 말을 앞에 두어도 됩니다.</dd>
+            <dt>D20 중 가장 높은 것</dt> <dd>가장을 쓰면 한 개라는 뜻입니다.</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor-menu">
+    <button id="keyword-button" class="tool" aria-pressed="false" aria-controls="keywords">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v11H4zM7.2 10h.01M10.4 10h.01M13.6 10h.01M16.8 10h.01M8.5 14h7"/></svg>
+      <span>키워드</span>
+    </button>
+    <button id="help-button" class="tool" aria-pressed="false" aria-controls="help">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.6a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9M12 16.9h.01"/></svg>
+      <span>쓰는 법</span>
+    </button>
+  </div>
+
+  <div id="pencil" aria-hidden="true">
+    <svg width="440" height="28" viewBox="0 0 440 28">
+      <defs>
+        <linearGradient id="wood" x2="0" y2="1">
+          <stop offset="0" stop-color="#f6dfb8"/>
+          <stop offset="0.5" stop-color="#dfb985"/>
+          <stop offset="1" stop-color="#b08450"/>
+        </linearGradient>
+        <linearGradient id="coat" x2="0" y2="1">
+          <stop offset="0" stop-color="#5a70b6"/>
+          <stop offset="0.28" stop-color="#41569b"/>
+          <stop offset="0.33" stop-color="#31447f"/>
+          <stop offset="0.66" stop-color="#2c3c70"/>
+          <stop offset="0.71" stop-color="#1f2b54"/>
+          <stop offset="1" stop-color="#1a2446"/>
+        </linearGradient>
+        <linearGradient id="tin" x2="0" y2="1">
+          <stop offset="0" stop-color="#8d8d8d"/>
+          <stop offset="0.25" stop-color="#f4f4f4"/>
+          <stop offset="0.6" stop-color="#a5a5a5"/>
+          <stop offset="1" stop-color="#5f5f5f"/>
+        </linearGradient>
+        <linearGradient id="gum" x2="0" y2="1">
+          <stop offset="0" stop-color="#eba6a0"/>
+          <stop offset="1" stop-color="#a9524f"/>
+        </linearGradient>
+      </defs>
+      <path d="M52 3H396V25H52z" fill="url(#coat)"/>
+      <path d="M3 11.5L52 3Q58 6.5 52 10 60 14 52 18 58 21.5 52 25L3 16.5z" fill="url(#wood)"/>
+      <path d="M4 10.9Q0 11.4 0 14T4 17.1L17 19.3Q19.5 14 17 8.7z" fill="#2e3140"/>
+      <path d="M394 2.3H418V25.7H394z" fill="url(#tin)"/>
+      <path d="M400 2.3V25.7M406 2.3V25.7M412 2.3V25.7" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/>
+      <path d="M418 3H429Q439 4.5 439 14T429 25H418z" fill="url(#gum)"/>
+    </svg>
+  </div>
+
+  <div id="editor-actions">
+    <button id="cancel-button" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>취소</span></button>
+    <button id="delete-button" class="tool" aria-expanded="false"><svg aria-hidden="true"><use href="#trash-icon"/></svg><span>삭제</span></button>
+    <button id="save-button" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg><span>저장</span></button>
+    <button id="delete-confirm" class="bubble">규칙 삭제</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- main.js -->
+</body>
+</html>
