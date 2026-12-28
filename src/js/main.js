@@ -14,6 +14,7 @@ const loadNumberFont = () => Promise.race([
   new Promise(resolve => setTimeout(resolve, FONT_WAIT)),
 ]);
 
+addEventListener('focusout', () => scrollTo(0, 0)); // 자판이 밀어 올린 화면을 되돌림
 startMotion();
 try {
   await loadPhysics();
