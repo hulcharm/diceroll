@@ -449,12 +449,17 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 #help-note::before { border-bottom-left-radius: 190px 9px; }
 #help-note::after { left: 4px; right: 10px; transform: rotate(-1.2deg); transform-origin: 100% 100%; }
 #help {
+  --top: 10px;
+  --hole: radial-gradient(circle at calc(100% - 20px) calc(20px - var(--top)), transparent 14px, #000 21px); /* 돋보기 밑을 지나는 글자는 흐려짐 */
   position: relative;
   flex: 1;
-  margin: 10px 0 11px;
+  margin: var(--top) 0 11px;
   padding: 0 10px;
   overflow-y: auto;
   overscroll-behavior: none;
+  scrollbar-width: none;
+  -webkit-mask: var(--hole);
+  mask: var(--hole);
   font-size: 13.5px;
   line-height: 19px;
   word-break: keep-all;
@@ -474,12 +479,12 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   margin: 0;
   transform: translateX(110vw) rotate(8deg);
 }
-.enlarged #help { margin: 16px 0 18px; padding: 0 20px; font-size: 16px; line-height: 24px; }
+#help::-webkit-scrollbar { display: none; }
+.enlarged #help { --top: 16px; margin-bottom: 18px; padding: 0 20px; font-size: 16px; line-height: 24px; }
 .enlarged #help h3 { margin: 18px 0 3px; font-size: 18px; }
 .enlarged #help h3:first-child { margin-top: 0; }
 .enlarged #help dd { padding-bottom: 8px; }
 #zoom-button { position: absolute; z-index: 1; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 40px; color: var(--pen); }
-#zoom-button::before { content: ""; position: absolute; z-index: -1; inset: 5px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 5px 3px var(--paper); }
 #zoom-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .enlarged .plus { display: none; }
 #help h3 { margin: 9px 0 1px; color: var(--pen); font-size: 14.5px; }
