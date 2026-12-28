@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>주사위</title>
+<meta name="description" content="휴대폰을 흔들거나 화면을 밀어 굴리는 3D 주사위. D4부터 D20까지 함께 굴리고, 규칙을 적어 결과를 계산합니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#7d2230">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&display=block&text=0123456789D.%2F%2C%3F%E2%88%92">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js">
+<style>
+:root{color-scheme:dark;--pen:#2c3c70;--tray:#7d2230;--dark:#3a2720;--pale:#b9aaa2;--ivory:#f4e7d2;--ink:#5e1420}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{margin:0;background:var(--tray);color:#fff;font:16px/1.5 "Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;padding:0;background:none;cursor:pointer;-webkit-touch-callout:none}
+button:focus-visible{outline:3px solid #e8a04a;outline-offset:2px}
+#app{position:fixed;inset:0;height:100dvh}
+#tray{display:block;width:100%;height:100%;background:var(--tray);touch-action:none}
+.glass{position:absolute;background:rgba(20,14,16,.42);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#top{top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:8px 11px;border-radius:16px;text-align:center;pointer-events:none}
+#each{word-break:keep-all;font-size:14px;line-height:1.35;padding:0 3px}
+/* 굴린 결과: 위에서 내려오는 메모지. 기록 노트와 같은 종이, 같은 잉크 */
+.faces{--row:59px;position:relative;display:flex;flex-wrap:wrap;column-gap:5px;color:var(--pen)}.faces svg{flex:none;height:var(--row);overflow:visible;fill:var(--pen);stroke:var(--pen);stroke-linejoin:round;stroke-linecap:round}
+.sum{margin:0 5px 0 7px;font-size:16px;font-weight:700;line-height:var(--row);overflow-wrap:anywhere}.sum b{font:900 31px/1 Nunito,Arial;vertical-align:-3px;margin-left:2px}
+#memo{position:absolute;z-index:1;top:0;left:7px;right:7px;max-width:520px;margin:auto;padding:calc(5px + env(safe-area-inset-top)) 0 4px;pointer-events:none;background:linear-gradient(#fdfbf3,#f9f5e9);border-radius:0 0 8px 8px;box-shadow:0 2px 0 #cfc8b6,0 3px 0 #f4efe2,0 4px 0 #c9c1ae,0 9px 16px rgba(0,0,0,.45);transform:translateY(calc(-100% - 28px));visibility:hidden;transition:transform .2s cubic-bezier(.5,0,.8,.4),visibility 0s .2s}
+#app:not(.bare,.setup,.toast) #memo.down{transform:none;visibility:visible;transition:transform .36s cubic-bezier(.16,.9,.3,1)}
+#memo::before{content:"";position:absolute;left:36px;top:0;bottom:0;width:1.2px;background:rgba(205,80,80,.55)}
+#faces{padding:0 8px 0 43px;background:linear-gradient(to top,#b9c6d6 1.2px,transparent 1.2px) 0 0/100% var(--row)}
+.no{position:absolute;left:0;width:33px;text-align:right;font:900 14px/1 Nunito,Arial;top:calc(var(--row) - 21px)}
+#tried{--row:39px;column-gap:4px}#tried .sum{font-size:14px}#tried .sum b{font-size:24px}
+.bare #top{visibility:hidden}
+#cutok{left:50%;bottom:61px}#acts.low #cutok{top:61px;bottom:auto;transform-origin:50% 0}#acts.low #cutok:not(.up){transform:translate(-50%,-30px) scale(.35)}#acts.low #cutok::after{top:-4px;bottom:auto}
+.setup:not(.toast) #top{visibility:hidden}
+#pick{right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;display:grid;place-items:center;touch-action:manipulation}
+.setup #pick{background:var(--ivory);color:var(--ink);-webkit-backdrop-filter:none;backdrop-filter:none}
+#tools{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:5px}
+/* 메뉴 버튼은 화면 밖에서 한꺼번에 들어오고 나감. 쓰레기통 배지만 제자리에서 튀어나옴 */
+#tools2{position:absolute;z-index:2;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:5px}#tools,#tools2,#acts{pointer-events:none}#tools>*,#tools2>*,#acts>*{pointer-events:auto}
+#tools>.tool,#tools2>button,#acts>button:not(.bubble),#pick{transition:transform .34s cubic-bezier(.2,.95,.3,1),visibility 0s}
+#app:is(:not(.setup),.noting) #tools>.tool,#app:not(.noting) #tools2>button,.bare #pick{transform:translateY(calc(92px + env(safe-area-inset-bottom)));visibility:hidden;transition:transform .22s cubic-bezier(.5,0,.8,.5),visibility 0s .22s}
+#app:not(.noting) #acts>button:not(.bubble){transform:translateY(calc(-80px - var(--top,60vh)));visibility:hidden;transition:transform .26s cubic-bezier(.5,0,.8,.5),visibility 0s .26s}
+#tools>#wipe{transition:transform .3s .16s cubic-bezier(.2,1.9,.4,1),visibility 0s .16s}#tools>#wipe.off{transform:scale(0);visibility:hidden;transition:transform .12s ease-in,visibility 0s .12s}
+@media (min-width:460px){#tools,#tools2{left:0;right:0;width:max-content;margin:auto}}/* 보관함보다 화면이 넓으면 메뉴를 가운데에 둠 */
+.tool{position:relative;overflow:hidden;width:52px;height:52px;border-radius:16px;display:grid;justify-items:center;align-content:center;gap:1px;font-size:11.5px;line-height:1.15;font-weight:600;background:var(--dark);color:var(--pale);touch-action:manipulation}
+.tool svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.tool>*{position:relative}.tool span{pointer-events:none}
+.tool[aria-pressed=true]{background:var(--ivory);color:var(--ink)}
+.tool[aria-pressed=true] .off,.tool[aria-pressed=false] .on{display:none}
+/* 기록 버튼 오른쪽 위의 쓰레기통 배지. 보이는 크기보다 누르는 범위를 넓게 둠 */
+#wipe{position:absolute;z-index:1;left:152px;top:-9px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#c23440;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45);touch-action:manipulation}
+#tools>#pen{transition:transform .3s .1s cubic-bezier(.2,1.9,.4,1),visibility 0s .1s}#tools>#pen.off{transform:scale(0);visibility:hidden;transition:transform .12s ease-in,visibility 0s .12s}
+#pen{position:absolute;z-index:1;left:209px;top:-9px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--pen);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45);touch-action:manipulation}
+#tip{left:222px;background:var(--pen);display:grid;place-items:center;cursor:default}
+/* 연필: 심 끝이 장 번호 왼쪽 위에 놓임. 좁은 화면에서는 몸통이 화면 밖으로 이어지고, 넓은 화면에서는 지우개까지 보임. 드나들 때는 노트 아래쪽의 한 점(--px, --py)을 축으로 통째로 돎: 화면 아래에서 거의 누운 채 올라와 왼쪽 아래로 내려앉음 */
+#pencil{position:absolute;z-index:1;width:440px;height:28px;margin-top:-14px;transform-origin:0 50%;transform:translate(var(--px,120px),var(--py,280px)) rotate(var(--turn,95deg)) translate(calc(-1*var(--px,120px)),calc(-1*var(--py,280px))) rotate(-66deg);visibility:hidden;pointer-events:none;filter:drop-shadow(7px 5px 4px rgba(30,18,8,.4));transition:transform .32s cubic-bezier(.5,0,.85,.55),visibility 0s .32s}
+#pencil.on:not(.dodge){transform:translate(var(--px,120px),var(--py,280px)) rotate(0deg) translate(calc(-1*var(--px,120px)),calc(-1*var(--py,280px))) rotate(-66deg);visibility:visible;transition:transform .56s cubic-bezier(.3,.45,.35,1),visibility 0s}#pencil svg{display:block}
+#wipe svg,#pen svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.bubble{position:absolute;z-index:3;left:165px;bottom:70px;transform:translate(-50%,34px) scale(.35);transform-origin:50% 100%;opacity:0;visibility:hidden;transition:transform .15s ease-in,opacity .12s,visibility 0s .15s;height:34px;padding:0 13px;border-radius:17px;background:#c23440;color:#fff;font-size:11.5px;font-weight:600;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45);touch-action:manipulation}
+.bubble.up{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .26s cubic-bezier(.2,1.5,.4,1),opacity .1s}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-4px;width:10px;height:10px;margin-left:-5px;background:inherit;transform:rotate(45deg);border-radius:2px}
+.book{transform:translateY(calc(100% + 90px + env(safe-area-inset-bottom)));visibility:hidden;transition:transform .24s cubic-bezier(.5,0,.8,.4),visibility 0s .24s;position:absolute;left:7px;right:7px;max-width:520px;margin:auto;bottom:calc(76px + env(safe-area-inset-bottom));height:min(492px,calc(100dvh - 154px));height:calc(52px + round(down,min(440px,100dvh - 206px),44px));touch-action:none;outline:none}
+/* 버튼은 언제나 노트보다 앞. 넘기거나 날아가는 종이도 버튼 뒤로 지나감 */
+.book{z-index:1}#tools,#pick{z-index:2}
+.book.up{transform:none;visibility:visible;transition:transform .34s cubic-bezier(.15,.85,.3,1)}
+@media (prefers-reduced-motion:reduce){#pencil,#memo,#rulep,.book,.bubble,.postit,#tools>button,#tools2>button,#acts>button,#pick{transition:none!important}}
+/* 규칙 노트: 기록 노트와 같은 노트에 모눈종이 */
+.grid{--sq:rgba(120,150,190,.24);inset:8px 0 0;overflow:hidden;border-radius:4px 4px 7px 7px;color:#2a201d;color-scheme:light;background:#fbfaf3;background-image:linear-gradient(var(--sq) 1px,transparent 1px),linear-gradient(90deg,var(--sq) 1px,transparent 1px);background-size:22px 22px;background-position:0 10px,10px 0}
+.editing .grid{--sq:rgba(120,150,190,.15)}
+#list,#card{position:absolute;inset:24px 0 0}#card{overflow-y:auto;overscroll-behavior:none}#card,#card *,#acts,#acts *,.editing,.editing :is(#keysp,#keysp *,#tools2,#tools2 *,#pick){touch-action:none}/* 브라우저가 화면을 끌지 못하게 함. 글이 길 때의 스크롤은 lowerTo()가 함 */
+.leaf{position:absolute;inset:0;width:calc(32px + round(down,100% - 46px,22px));padding:30px 0 0 32px}.leaf:not(.on){visibility:hidden}.grid::after{content:"";position:absolute;inset:0;background:#1a1208;opacity:var(--sh,0);pointer-events:none}
+#list.away,#list.away *{visibility:hidden}
+/* 보이는 글자는 #inkl에 그린 것이고, 진짜 글자는 자리와 누르기만 맡음. --c가 그릴 색 */
+#inkl{position:absolute;left:0;top:0;pointer-events:none}#list :is(strong,small,button){color:transparent!important}#list svg{opacity:0}
+#tabs{left:-44px;top:8px;pointer-events:none}#rulep.penning::before{content:"";position:absolute;left:-10px;width:10px;top:8px;bottom:0}/* 튀어나온 부분도 눌림 */
+#list{--c:#2a201d}#list strong{--c:#2c3c70}#list .err{--c:#b3202e}
+.row{display:flex;margin-bottom:22px}
+.row .use{flex:1;min-width:0;min-height:44px;padding:0;line-height:22px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;touch-action:manipulation}
+.row strong{position:relative;display:block;width:fit-content;max-width:100%;font-size:17px;line-height:22px;color:var(--pen);overflow-wrap:anywhere}
+.row strong svg{display:none;position:absolute;left:calc(-7% - 8px);top:-3px;width:calc(116% + 17px);height:28px;overflow:visible;fill:none;stroke:var(--pen);stroke-width:2.2;stroke-linecap:round}
+.row .use[aria-checked=true] svg{display:block}
+.row small{display:block;font-size:14px;line-height:22px;white-space:pre-wrap;overflow-wrap:anywhere}.row .err{color:#b3202e}
+#more{display:block;width:100%;height:44px;margin:-11px 0;padding:0;touch-action:manipulation}#rulep:not(.penning) #more{visibility:hidden}
+#card{display:flex;flex-direction:column;padding:0 14px 0 32px}#card>*{flex:none}
+.bar{display:flex;height:30px}
+#card input,#card textarea{-webkit-user-select:text;user-select:text;width:100%;border:0;border-radius:0;background:none;outline:none;font-size:16px;color:#2a201d;caret-color:var(--pen)}#card ::placeholder{color:#7d7780}
+#rname{flex:1;height:31px;margin:0 40px 0 22px;padding:6px 0 0!important;border-bottom:1.6px solid var(--pen)!important;text-align:center;font-size:17px!important;font-weight:700;color:var(--pen)!important}#rname:focus,#rtext:focus{background:rgba(255,255,255,.75)!important}
+#rtext{display:block;margin:0 -6px;width:calc(100% + 12px)!important;padding:0 6px;line-height:22px;resize:none}
+#try{border-top:1.4px dashed rgba(44,60,112,.45)}
+#try{padding:0 0 7px}#from{margin:0;font-size:12px;line-height:21px;color:#5b5560}
+#why{height:22px;margin:0;color:#b3202e;font-size:13px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#why.soft{color:#6a6470}/* 늘 자리를 비워 두어 아래 내용이 움직이지 않음 */
+#tried{transition:opacity .15s}#tried.old{opacity:.32}
+/* 들어 올리는 종이(.air, 4)보다 뒤, 스프링과 같은 높이. 종이를 찢을 때만 그 위에 붙어 있음 */
+.tearing #stick{z-index:5!important}
+/* 포스트잇: 키워드는 왼쪽, 쓰는 법은 오른쪽 화면 밖에서 날아와 붙음. 위쪽 자리는 stick()이 정함 */
+#stick{z-index:3;top:45%;left:-5px;right:-5px;bottom:9px;display:flex;align-items:flex-start;pointer-events:none}
+/* 위쪽만 붙어 있고 아래쪽은 들린 종이. ::before는 휘어진 종이, ::after는 들린 쪽에 더 깊게 지는 그림자 */
+.postit{position:relative;isolation:isolate;display:flex;color:#2a201d;color-scheme:light;visibility:hidden;transition:transform .24s cubic-bezier(.5,0,.8,.5),visibility 0s .24s}
+.postit::before,.postit::after{content:"";position:absolute;z-index:-1;inset:0}
+.postit::before{background:linear-gradient(rgba(70,50,0,.13),rgba(70,50,0,.04) 12px,transparent 17px,transparent 68%,rgba(255,255,255,.42) calc(100% - 17px),rgba(60,45,10,.05) calc(100% - 5px),rgba(60,45,10,.15)),var(--paper);box-shadow:0 1px 1.5px rgba(0,0,0,.2)}
+.postit::after{z-index:-2;top:55%;bottom:-3px;background:rgba(30,20,5,.5);filter:blur(4px)}
+#keysp{--paper:#f9e992;flex:none;width:142px;transform:translateX(-75vw) rotate(-14deg)}#keysp::before{border-bottom-right-radius:128px 8px}#keysp::after{left:9px;right:4px;transform:rotate(1.6deg);transform-origin:0 100%}
+#helpp{--paper:#d5e9ed;margin:11px 0 0 auto;width:calc(100% - 147px);max-height:calc(100% - 11px);transform:translateX(75vw) rotate(12deg)}#helpp::before{border-bottom-left-radius:190px 9px}#helpp::after{left:4px;right:10px;transform:rotate(-1.2deg);transform-origin:100% 100%}
+#keys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:13px 7px 13px}
+#keys button{height:29px;border-radius:3px;background:rgba(120,85,0,.13);font-size:13px;font-weight:600;white-space:nowrap;touch-action:manipulation}#keys button:active{background:rgba(120,85,0,.3)}
+#help{flex:1;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;word-break:keep-all;margin:10px 0 11px;padding:0 10px;font-size:13.5px;line-height:19px}
+.noting.ready #keysp.on,.noting.ready #helpp.on{visibility:visible;pointer-events:auto;transition:transform .44s cubic-bezier(.2,1.12,.42,1),visibility 0s}.noting.ready #keysp.on{transform:rotate(-1.3deg)}.noting.ready #helpp.on{transform:rotate(.8deg)}
+#stick.short #keysp{width:174px}#stick.short #helpp{width:calc(100% - 178px);margin-top:7px;max-height:calc(100% - 7px)}#stick.short #keys{grid-template-columns:repeat(4,1fr);padding:10px 5px 10px;gap:3px}#stick.short #keys button{height:25px;font-size:12px;letter-spacing:-.4px}
+@media (min-width:920px){#stick{left:-204px;right:-286px;top:58px!important}#keysp{width:210px;margin-top:26px}#keys{gap:5px;padding:15px 9px 16px}#keys button{height:32px;font-size:14px}#helpp{width:300px;margin-top:0;max-height:100%}#helpp::before{border-bottom-left-radius:260px 11px}#help{font-size:14px;line-height:21px}}
+#help h3{margin:9px 0 1px;font-size:14.5px;color:var(--pen)}#help h3:first-child{margin-top:0}dl{margin:0}dt{padding:3px 0 0 6px;font-weight:700}dd{margin:0;padding:0 0 4px 6px;color:#454f56}
+/* 취소, 삭제, 저장: 아래 메뉴와 같은 단추를 스프링 바로 위에 둠. 높이는 노트 자리에 맞춰 hold()가 정함 */
+#acts{position:absolute;z-index:3;top:6px;left:12px;right:12px;max-width:510px;margin:auto;display:flex;justify-content:space-between}
+/* 저장: 종이를 덮어 저장했을 때만 살짝 튀어오르듯 커졌다가 다른 단추보다 늦게 나감 */
+#app:not(.noting) #acts>#keep.pressed{animation:press .72s;transition:visibility 0s .72s}
+@keyframes press{0%{transform:none;animation-timing-function:cubic-bezier(.2,.8,.4,1)}30%{transform:scale(1.18)}62%{transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.5)}100%{transform:translateY(calc(-80px - var(--top,60vh)))}}
+@media (prefers-reduced-motion:reduce){#app #acts>#keep.pressed{animation:none}}
+#acts .tool{background:var(--ivory);color:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.35)}#acts #cut{background:#c23440;color:#fff}
+.book>*{position:absolute}
+.book .cover{inset:6px -3px -5px;border-radius:5px 5px 9px 9px;background:linear-gradient(#a98a60,#8d6f49);box-shadow:0 9px 16px rgba(0,0,0,.5)}
+.book .pad{inset:8px 0 0;border-radius:4px 4px 7px 7px;background:#efeadc;box-shadow:0 2px 0 #cfc8b6,0 3px 0 #f4efe2,0 4px 0 #c9c1ae}
+#leafA{inset:8px 0 0;border-radius:4px 4px 7px 7px;overflow:hidden;pointer-events:none}
+#leafA canvas{display:block;width:100%;height:100%}
+#leafA::after{content:"";position:absolute;inset:0;background:#1a1208;opacity:var(--sh,0)}
+#leafA p{position:absolute;margin:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.air{pointer-events:none;z-index:4}
+.rings{left:0;top:-12px;pointer-events:none;z-index:3}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="tray" role="img" aria-label="주사위를 굴리는 공간. 휙 밀면 굴러갑니다"></canvas>
+  <div id="top" class="glass" role="status"><div id="each">불러오는 중</div></div>
+  <div id="memo"><div id="faces" class="faces" role="status"></div></div>
+  <button id="pick" class="glass" aria-label="설정" aria-expanded="false"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27.3 9.5v13L16 29 4.7 22.5v-13zM16 9.5 23 21H9zM16 3v6.5M4.7 9.5 16 9.5l11.3 0M4.7 22.5 9 21M27.3 22.5 23 21M16 29 9 21M16 29l7-8M4.7 9.5 9 21M27.3 9.5 23 21"/></svg></button>
+  <div id="logp" class="book" tabindex="0" role="region" aria-label="기록 노트"><div class="cover"></div><div class="pad"></div><div id="leafA"><canvas id="ink" aria-hidden="true"></canvas><p id="read"></p></div><canvas id="air" class="air" aria-hidden="true" hidden></canvas><canvas id="rings" class="rings" aria-hidden="true"></canvas></div>
+  <div id="tools">
+    <button id="snd" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><path d="M3.5 9.5v5H7l4.500 4v-13L7 9.500z" fill="currentColor"/><path d="M15 9.200a4 4 0 0 1 0 5.600M17.800 6.500a7.800 7.800 0 0 1 0 11"/></g><g class="off"><path d="M3.500 9.500v5H7l4.500 4v-13L7 9.500zM15.500 9.500l5 5M20.500 9.500l-5 5"/></g></svg><span>소리</span></button>
+    <button id="shk" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><rect x="8" y="4.500" width="8" height="15" rx="2" fill="currentColor" transform="rotate(14 12 12)"/><path d="M4.800 7.500v6M2.200 9v3M19.200 10.500v6M21.800 12v3"/></g><g class="off"><rect x="8" y="4.500" width="8" height="15" rx="2"/><path d="M4.500 4.500l15 15"/></g></svg><span>흔들기</span></button>
+    <button id="logb" class="tool" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3.200"/><path d="M8.500 6H20M8.500 12H20M8.500 18H20"/></svg><span>기록</span></button>
+    <button id="pen" aria-label="규칙 수정, 추가" aria-pressed="false" class="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4.500L16.500 4 20 7.500 9.500 18zM14 6.500l3.500 3.500"/></svg></button><div id="tip" class="bubble" role="note">수정/추가</div>
+    <button id="wipe" aria-label="기록 삭제" aria-expanded="false" class="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.9 12.500h9.200L17.500 7M10.200 10.500v5.500M13.800 10.500v5.500"/></svg></button>
+    <button id="ruleb" class="tool" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500h14M5 14.500h14M10 4.500l-2 15M16 4.500l-2 15"/></svg><span>규칙</span></button>
+    <button id="sure" class="bubble">기록 삭제</button>
+  </div>
+  <div id="rulep" tabindex="0" class="book" role="region" aria-label="규칙 노트"><div class="cover"></div><div class="pad"></div><div class="grid">
+    <div id="list"><canvas id="inkl" aria-hidden="true"></canvas><div id="rules" role="radiogroup" aria-label="쓸 규칙"></div></div>
+    <div id="card" role="dialog" aria-label="규칙 적기" hidden>
+    <div class="bar"><input id="rname" autocomplete="off" aria-label="규칙 이름" placeholder="규칙 이름" maxlength="20" enterkeyhint="done"></div>
+    <textarea id="rtext" rows="2" aria-label="규칙 내용" placeholder="출력 = 높은 2개" maxlength="1000" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <p id="why" role="status"></p><div id="try"><p id="from"></p><div id="tried" class="faces"></div></div>
+    </div>
+  </div><canvas id="tabs" aria-hidden="true" hidden></canvas><canvas id="rings2" class="rings" aria-hidden="true"></canvas><canvas id="air2" class="air" aria-hidden="true" hidden></canvas><div id="stick"><div id="keysp" class="postit"><div id="keys" role="group" aria-label="키워드"></div></div><div id="helpp" class="postit"><div id="help" role="region" aria-label="쓰는 법" tabindex="-1"><h3>출력</h3><dl><dt>출력 = 높은 2개</dt><dd>= 왼쪽은 화면에 나올 이름입니다.</dd><dt>높은 2개</dt><dd>이름 없이 값만 출력합니다.</dd><dt>명중 = D20 중 높은 1개<br>피해 = 나머지 합</dt><dd>줄을 바꿔 적으면 줄마다 따로 출력합니다.</dd></dl>
+      <h3>종류로 고르기</h3><dl><dt>모두 합</dt><dd>모든 주사위의 결과를 더합니다.</dd><dt>D6 합</dt><dd>D6의 결과를 더합니다.</dd><dt>D6, D8 합</dt><dd>D6와 D8의 결과를 더합니다.</dd><dt>D4 아닌 것 합</dt><dd>D4를 뺀 나머지 주사위의 결과를 더합니다.</dd><dt>나머지 합</dt><dd>윗줄과 같은 줄 앞쪽에서 쓰이지 않은 주사위의 결과를 더합니다.</dd></dl>
+      <h3>결과로 고르기</h3><dl><dt>6 이상 개수</dt><dd>결과가 6 이상인 주사위를 셉니다.</dd><dt>3 이하 개수</dt><dd>결과가 3 이하인 주사위를 셉니다.</dd><dt>6 초과 개수</dt><dd>결과가 6보다 큰 주사위를 셉니다.</dd><dt>3 미만 개수</dt><dd>결과가 3보다 작은 주사위를 셉니다.</dd><dt>3~5 개수</dt><dd>결과가 3 이상 5 이하인 주사위를 셉니다.</dd><dt>6인 것 개수</dt><dd>결과가 딱 6인 주사위를 셉니다.</dd></dl>
+      <h3>순위로 고르기</h3><dl><dt>높은 2개</dt><dd>가장 높은 결과 두 개를 더합니다.</dd><dt>낮은 1개</dt><dd>가장 낮은 결과 하나를 출력합니다.</dd></dl>
+      <h3>이어서 고르기</h3><dl><dt>D6 중 높은 2개</dt><dd>D6의 결과 중 높은 두 개를 더합니다.</dd><dt>D6 중 3 이상 중 높은 2개</dt><dd>D6의 결과 중 3 이상만 남기고, 그중 높은 두 개를 더합니다.</dd></dl>
+      <h3>괄호로 묶기</h3><dl><dt>(D4와 D6) 아닌 것</dt><dd>D4도 D6도 아닌 주사위를 고릅니다.</dd><dt>D4와 (6 이상)</dt><dd>D4에, 결과가 6 이상인 주사위를 보탭니다.</dd><dt>10 - (D4 합 + 2)</dt><dd>괄호 안을 먼저 계산합니다.</dd></dl>
+      <h3>계산하기</h3><dl><dt>D6 합</dt><dd>D6의 결과를 모두 더합니다.</dd><dt>D6</dt><dd>계산을 적지 않으면 합입니다.</dd><dt>D6 개수</dt><dd>D6가 몇 개인지 셉니다.</dd><dt>D20 각각</dt><dd>D20의 결과를 더하지 않고 하나씩 출력합니다.</dd></dl>
+      <h3>더하고 빼기</h3><dl><dt>높은 1개 + 5</dt><dd>가장 높은 결과에 5를 더합니다.</dd><dt>D8 합 - D4 합</dt><dd>D8의 합에서 D4의 합을 뺍니다.</dd><dt>D20 각각 + 4</dt><dd>D20의 결과마다 4를 더합니다.</dd></dl>
+      <h3>말하듯이 적기</h3><dl><dt>D8과 D6 중에서 높은 것 2개</dt><dd>조사를 붙여도 됩니다.</dd><dt>6 이상인 D6의 개수</dt><dd>꾸미는 말을 앞에 두어도 됩니다.</dd><dt>D20 중 가장 높은 것</dt><dd>가장을 쓰면 한 개라는 뜻입니다.</dd></dl>
+      </div></div></div></div>
+  <div id="tools2">
+    <button id="kw" class="tool" aria-pressed="false" aria-controls="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h16v11H4zM7.200 10h.01M10.400 10h.01M13.600 10h.01M16.800 10h.01M8.500 14h7"/></svg><span>키워드</span></button>
+    <button id="hp" class="tool" aria-pressed="false" aria-controls="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.400 9.600a2.700 2.700 0 1 1 3.900 2.400c-.9.500-1.300 1-1.300 1.900M12 16.900h.01"/></svg><span>쓰는 법</span></button>
+  </div>
+  <div id="pencil" aria-hidden="true"><svg width="440" height="28" viewBox="0 0 440 28"><defs><linearGradient id="wood" x2="0" y2="1"><stop offset="0" stop-color="#f6dfb8"/><stop offset="0.5" stop-color="#dfb985"/><stop offset="1" stop-color="#b08450"/></linearGradient><linearGradient id="coat" x2="0" y2="1"><stop offset="0" stop-color="#5a70b6"/><stop offset="0.28" stop-color="#41569b"/><stop offset="0.33" stop-color="#31447f"/><stop offset="0.66" stop-color="#2c3c70"/><stop offset="0.71" stop-color="#1f2b54"/><stop offset="1" stop-color="#1a2446"/></linearGradient><linearGradient id="tin" x2="0" y2="1"><stop offset="0" stop-color="#8d8d8d"/><stop offset="0.25" stop-color="#f4f4f4"/><stop offset="0.6" stop-color="#a5a5a5"/><stop offset="1" stop-color="#5f5f5f"/></linearGradient><linearGradient id="gum" x2="0" y2="1"><stop offset="0" stop-color="#eba6a0"/><stop offset="1" stop-color="#a9524f"/></linearGradient></defs><path d="M52 3H396V25H52z" fill="url(#coat)"/><path d="M3 11.500L52 3Q58 6.500 52 10 60 14 52 18 58 21.500 52 25L3 16.500z" fill="url(#wood)"/><path d="M4 10.900Q0 11.400 0 14T4 17.100L17 19.300Q19.500 14 17 8.700z" fill="#2e3140"/><path d="M394 2.300H418V25.700H394z" fill="url(#tin)"/><path d="M400 2.300V25.700M406 2.300V25.700M412 2.300V25.700" stroke="rgba(0,0,0,.25)" stroke-width="1.500"/><path d="M418 3H429Q439 4.500 439 14T429 25H418z" fill="url(#gum)"/></svg></div>
+  <div id="acts"><button id="back" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>취소</span></button><button id="cut" class="tool" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.9 12.500h9.200L17.500 7M10.200 10.500v5.500M13.800 10.500v5.500"/></svg><span>삭제</span></button><button id="keep" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12.500l5 5L19.500 7"/></svg><span>저장</span></button><button id="cutok" class="bubble">규칙 삭제</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const set = (id, t) => { $(id).textContent = t; };
+let RAPIER = null;
+/*PHYSICS*/
+
+/* ---------- 설정 ---------- */
+const PX = 8 * 6.02;      // 길이 1(실물 25 mm)을 화면에서 8 mm로 표시. 아이폰 460ppi, 3x 기준
+const MAX = 20, KEY = 'dice-app-v1', TUNE = {bounce: 0.5, grip: 0.6, power: 1, speed: 1};
+const S = {n: {D4: 0, D6: 2, D8: 0, D10: 0, D12: 0, D20: 0}, snd: true, shk: true, log: [], first: 1, rule: -1, // rule: 켜 둔 규칙의 번호, -1이면 끔
+  rules: [{name: '아곤', text: '판정 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개'}]};
+try {
+  const o = JSON.parse(localStorage.getItem(KEY) || '{}');
+  for (const k of KINDS) if (Number.isInteger(o.n?.[k]) && o.n[k] >= 0 && o.n[k] <= MAX) S.n[k] = o.n[k];
+  if (typeof o.snd === 'boolean') S.snd = o.snd; if (typeof o.shake === 'boolean') S.shk = o.shake; // 예전 판의 shk 값은 쓰지 않고 켜짐에서 시작
+  if (Array.isArray(o.log)) S.log = o.log.map(r => { // 규칙으로 계산한 기록은 {d: 주사위들, r: 결과들}. 쓰인 주사위는 셋째 값이 1
+    const d = Array.isArray(r) ? r : Array.isArray(r?.d) ? r.d : [], out = d.filter(d => Array.isArray(d) && KINDS.includes(d[0]) && Number.isInteger(d[1]) && d[1] > 0 && d[1] <= +d[0].slice(1));
+    if (Array.isArray(r?.r)) out.res = r.r.filter(x => Array.isArray(x) && x.length === 2).map(x => x.map(String)); return out;
+  }).filter(r => r.length);
+  if (Array.isArray(o.rules)) { S.rules = o.rules.filter(r => typeof r?.name === 'string' && typeof r.text === 'string').map(r => ({name: r.name, text: r.text})); if (S.rules[o.rule]) S.rule = o.rule;
+    if (!o.v) for (const r of S.rules) if (r.name === '아곤' && r.text === '출력 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개') r.text = r.text.replace('출력', '판정');
+    if (o.t === 1) { const test = new Map([["아곤 진행자", "목표 = 높은 1개 + 5"], ["D&D 유리", "판정 = D20 중 높은 1개"], ["D&D 불리", "판정 = D20 중 낮은 1개"], ["D&D 공격", "명중 = D20 중 높은 1개\n피해 = 나머지 합"], ["능력치", "능력치 = D6 중 높은 3개"], ["Blades in the Dark", "결과 = 높은 1개\n육 = 6인 것 개수"], ["Year Zero", "성공 = 6인 것 개수"], ["World of Darkness", "성공 = 8 이상 개수"], ["섀도런", "성공 = 5 이상 개수\n실패 = 1인 것 개수"], ["Ironsworn", "행동 = D6 합\n도전 = D10 각각"], ["PbtA", "판정 = D6 중 높은 2개 + 1"], ["여러 줄 시험", "가 = D4 합\n나 = D6 합\n다 = D8 합\n라 = D20 각각\n마 = 나머지 합"], ["이름이 스무 자에 가까운 긴 규칙", "판정 = (D4와 D6) 아닌 것 중 높은 2개 + D4 중 높은 1개 - D6 중 낮은 1개"]]), at = S.rules[S.rule]; S.rules = S.rules.filter(r => test.get(r.name) !== r.text); S.rule = S.rules.indexOf(at); } } // 시험용으로 채웠던 규칙을 손대지 않았으면 한 번 거둠
+  if (Number.isInteger(o.first) && o.first > 0) S.first = o.first; else S.log.reverse(); // 예전 판은 최신이 앞에 있었음
+} catch (e) {}
+let shake = S.shk; // 버튼으로 고른 값. 센서를 못 써서 잠시 꺼진 것은 저장하지 않음
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({v: 1, t: 2, n: S.n, snd: S.snd, shake, log: S.log.map(r => r.res ? {d: r, r: r.res} : r), first: S.first, rules: S.rules, rule: S.rule})); } catch (e) {} };
+
+const memo = on => $('memo').classList.toggle('down', on), memoOn = () => $('memo').classList.contains('down'); // 굴린 결과를 적은 메모지
+const say = t => { memo(false); $('top').hidden = !t; set('each', t); }; // 기록되지 않는 알림. 할 말이 없으면 상자째 숨김
+
+/*RULES*/
+/* ---------- 그리기 ---------- */
+/* 글자: 면의 평평한 부분(필렛 안쪽)에 꽉 차는 가장 큰 크기와 자리를 찾아 그림 */
+const FONT = s => '900 ' + s + 'px "Nunito","Arial Rounded MT Bold",Arial,sans-serif', inks = {};
+const ink = (text, bar) => { // 글자가 실제로 칠해지는 점들(글자 크기 1 기준)
+  const key = text + bar; if (inks[key]) return inks[key];
+  const c = document.createElement('canvas'), Z = c.width = c.height = 420, x = c.getContext('2d', {willReadFrequently: true}), S = 200; x.translate(Z / 2, Z / 2); glyph(x, text, bar, S);
+  const d = x.getImageData(0, 0, Z, Z).data, p = []; for (let j = 0; j < Z; j += 2) { let a = -1, b; for (let i = 0; i < Z; i += 2) if (d[(j * Z + i) * 4 + 3] > 120) { if (a < 0) a = i; b = i; } if (a >= 0) for (const i of [a, b]) p.push([(i - Z / 2) / S, (Z / 2 - j) / S]); } // 줄마다 양 끝만 있으면 충분
+  return inks[key] = p;
+};
+const glyph = (x, text, bar, s) => { x.font = FONT(s); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; try { x.letterSpacing = (-0.045 * s) + 'px'; } catch (e) {} x.fillText(text, text.length > 1 ? -0.022 * s : 0, s * 0.35); if (bar) { x.lineCap = 'round'; x.lineWidth = s * 0.1; x.strokeStyle = x.fillStyle; x.beginPath(); x.moveTo(-s * 0.2, s * 0.5); x.lineTo(s * 0.2, s * 0.5); x.stroke(); } };
+const biggest = (poly, pts, margin, size) => { // 볼록 다각형 poly(반시계) 안에 pts가 들어가는 최대 배율과 중심
+  const E = poly.map((p, i) => { const q = poly[(i + 1) % poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L]; return {n, d: n[0] * p[0] + n[1] * p[1] - margin, h: Math.max(...pts.map(t => t[0] * n[0] + t[1] * n[1]))}; });
+  const span = (a, i) => { let lo = 1e9, hi = -1e9; for (const p of a) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); } return [lo, hi]; }, [x0, x1] = span(poly, 0), [y0, y1] = span(poly, 1), [a0, a1] = span(pts, 0), [b0, b1] = span(pts, 1), mx = (a0 + a1) / 2, my = (b0 + b1) / 2;
+  let best = {s: 0}, near = 1e9;
+  for (let i = 0; i <= 60; i++) for (let j = 0; j <= 80; j++) {
+    const cx = x0 + (x1 - x0) * i / 60, cy = y0 + (y1 - y0) * j / 80; let s = 1e9; for (const e of E) s = Math.min(s, (e.d - e.n[0] * cx - e.n[1] * cy) / e.h);
+    if (!size) { if (s > best.s) best = {s, cx, cy}; } else if (s >= size) { const o = Math.hypot(cx + mx * size, cy + my * size); if (o < near) { near = o; best = {s: size, cx, cy}; } } // size가 정해지면 면 가운데에 가장 가까운 자리
+  }
+  return best;
+};
+/* 주사위 겉모습: 면의 숫자를 그림 한 장에 모아 주사위 하나를 한 번에 그림. 숫자 크기는 한 주사위 안에서 한 자리끼리, 두 자리끼리 같음 */
+const skins = {}, skin = kind => {
+  if (skins[kind]) return skins[kind];
+  const sh = shape(kind), F = sh.faces, inr = F[0].inr, D4 = kind === 'D4', bar = v => !D4 && (v === 6 || v === 9), of = (f, s) => biggest(f.poly, ink(String(f.val), bar(f.val)), inr * 0.07, s);
+  let one, two;
+  if (D4) { const R = inr * 2, w = R * Math.sqrt(3) / 4; one = Math.min(...[1, 2, 3, 4].map(q => biggest([[0, R], [-w, R / 4], [0, 0], [w, R / 4]], ink(String(q), false), inr * 0.07).s)) * D4TEXT.size; }
+  else { two = Math.min(...F.filter(f => f.val > 9).map(f => of(f).s)); one = Math.min(...F.filter(f => f.val < 10).map(f => of(f).s), two * 1.3, inr * 1.9) * 0.985; two *= 0.985; }
+  const so = rounded(kind), {position: P, normal: N, uv: T} = so.geo.attributes, groups = so.geo.groups.filter(g => g.materialIndex < F.length); let reach = 0.5;
+  for (const g of groups) for (let i = g.start * 2; i < (g.start + g.count) * 2; i++) reach = Math.max(reach, Math.abs(T.array[i] - 0.5));
+  const cols = Math.ceil(Math.sqrt(F.length)), rows = Math.ceil(F.length / cols), Z = D4 ? 384 : 256, fit = 0.5 / reach, c = document.createElement('canvas'), x = c.getContext('2d'), at = new Float32Array(P.count * 2).fill(0.004);
+  c.width = cols * Z; c.height = rows * Z; x.fillStyle = '#f4e7d2'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#5e1420';
+  F.forEach((f, n) => {
+    const u = n % cols + 0.5, v = Math.floor(n / cols) + 0.5, k = Z / 2 / f.rad * fit; x.save(); x.translate(u * Z, v * Z);
+    if (D4) f.ids.forEach((id, i) => { // 꼭짓점 쪽으로 붙이되 둥근 모서리가 시작되는 곳에서 멈춤
+      const p = f.poly[i], h = Math.max(...ink(String(id + 1), false).map(t => Math.abs(t[0]) * Math.sqrt(3) / 2 + t[1] / 2)), cy = 2 * (inr + D4TEXT.over * FILLET / sh.k - one * h);
+      x.save(); x.rotate(Math.atan2(p[0], p[1])); x.translate(0, -cy * k); glyph(x, String(id + 1), false, one * k); x.restore();
+    });
+    else { const s = f.val > 9 ? two : one, b = of(f, s); x.translate(b.cx * k, -b.cy * k); glyph(x, String(f.val), bar(f.val), s * k); }
+    x.restore();
+    for (const g of groups) if (g.materialIndex === n) for (let i = g.start; i < g.start + g.count; i++) { at[i * 2] = (u + (T.array[i * 2] - 0.5) * fit) / cols; at[i * 2 + 1] = 1 - (v - (T.array[i * 2 + 1] - 0.5) * fit) / rows; }
+  });
+  const seen = new Map(), index = [], pos = [], nor = [], uv = []; // 겹치는 꼭짓점을 합침
+  for (let i = 0; i < P.count; i++) {
+    const a = [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i), at[i * 2], at[i * 2 + 1]], key = a.map(t => Math.round(t * 1e4)).join(); let id = seen.get(key);
+    if (id === undefined) { seen.set(key, id = seen.size); pos.push(a[0], a[1], a[2]); nor.push(a[3], a[4], a[5]); uv.push(a[6], a[7]); } index.push(id);
+  }
+  const geo = new THREE.BufferGeometry(), attr = (n, a, z) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, z)); attr('position', pos, 3); attr('normal', nor, 3); attr('uv', uv, 2); geo.setIndex(index); so.geo = null;
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  return skins[kind] = {geo, mat: new THREE.MeshStandardMaterial({map: t, roughness: 0.42})};
+};
+const D4TEXT = {size: 0.95, over: 0.2};
+const canvas = $('tray'), gl = new THREE.WebGLRenderer({canvas, antialias: true});
+gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; // 그림자는 주사위가 움직일 때만 다시 계산
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 300); scene.background = new THREE.Color('#77553d'); // 상자 바깥의 책상
+const sun = new THREE.DirectionalLight('#fff', 0.75), shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({opacity: 0.38}));
+const felt = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color: '#7d2230'}));
+scene.add(cam, new THREE.AmbientLight('#fff', 0.55), sun, sun.target, felt, shade);
+sun.position.set(-6.4, 8.6, 18.6); sun.castShadow = true; shade.receiveShadow = true; shade.position.z = 0.004;
+sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.001;
+let W = 1, H = 1, sim = null;
+const std = (color, roughness) => new THREE.MeshStandardMaterial({color, roughness});
+const roundRect = (p, w, h, r) => { const a = -w / 2, b = -h / 2; p.moveTo(a + r, b); p.lineTo(-a - r, b); p.quadraticCurveTo(-a, b, -a, b + r); p.lineTo(-a, -b - r); p.quadraticCurveTo(-a, -b, -a - r, -b); p.lineTo(a + r, -b); p.quadraticCurveTo(a, -b, a, -b - r); p.lineTo(a, b + r); p.quadraticCurveTo(a, b, a + r, b); return p; };
+const slab = (w, h, r, depth, bev, hole) => { // 모서리를 둥글린 판. hole이 있으면 가운데가 뚫린 테두리
+  const s = roundRect(new THREE.Shape(), w - 2 * bev, h - 2 * bev, r); if (hole) s.holes.push(roundRect(new THREE.Path(), hole[0] + 2 * bev, hole[1] + 2 * bev, hole[2]));
+  return new THREE.ExtrudeGeometry(s, {depth: depth - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 7}).translate(0, 0, bev);
+};
+
+/* 굴리는 상자: 설정을 열 때만 벽이 솟아오름 */
+const box = new THREE.Mesh(undefined, [std('#57141f', 0.75), std('#5e1824', 0.95)]), under = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({color: '#3d2a1c'}));
+scene.add(box, under); under.position.set(0.28, -0.34, -0.36);
+
+/* 보관함 6개: 카메라 앞에 떠 있음. 겉은 불투명하고, 뿌연 얼룩으로 비치는 느낌만 냄 */
+const rack = new THREE.Group(), bins = {}; rack.visible = false; cam.add(rack);
+const hazy = (w, h, fill) => {
+  const c = document.createElement('canvas'), h2 = c.height = Math.round(360 * h / w), x = (c.width = 360, c.getContext('2d')); x.fillStyle = '#d3d7da'; x.fillRect(0, 0, 360, h2);
+  const blob = (a, b, R, col, al) => { const g = x.createRadialGradient(a, b, 0, a, b, R); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(0.55, `rgba(${col},${al * 0.75})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(a - R, b - R, 2 * R, 2 * R); };
+  if (fill) {
+    const g = x.createLinearGradient(0, h2 * (1 - fill) - 20, 0, h2); g.addColorStop(0, 'rgba(150,152,155,0)'); g.addColorStop(0.25, 'rgba(150,153,158,.38)'); g.addColorStop(1, 'rgba(142,145,150,.46)'); x.fillStyle = g; x.fillRect(0, 0, 360, h2);
+    for (let j = 0; j * 52 < h2 * fill + 20; j++) for (let i = -1; i < 7; i++) { const a = i * 62 + (j % 2) * 31 + (rnd() - 0.5) * 22, b = h2 - 14 - j * 50 + (rnd() - 0.5) * 18; blob(a, b, 40, '252,246,232', 0.62); if (rnd() < 0.4) blob(a, b, 22, '150,95,100', 0.1); }
+  } else for (let n = 0; n < 16; n++) blob(rnd() * 360, rnd() * h2, 48, '248,242,230', 0.2);
+  const s = x.createLinearGradient(0, 0, 250, h2); s.addColorStop(0, 'rgba(255,255,255,.4)'); s.addColorStop(0.45, 'rgba(255,255,255,.05)'); s.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = s; x.fillRect(0, 0, 360, h2);
+  return [c, x];
+};
+const BIN = {w: 0.6, d: 0.5, h: 0.46};
+const plastic = {side: std('#d0d4d8', 0.35), inner: std('#8d9296', 0.6), lid: std('#dadee1', 0.3)};
+let parts = null;
+const buildBin = k => {
+  if (bins[k]) return; const i = KINDS.indexOf(k), u = i - 2.5, g = new THREE.Group(), lid = new THREE.Group(), {w, d, h} = BIN;
+  const put = (p, geo, mt, x, y, z) => { const m = new THREE.Mesh(geo, mt); m.position.set(x, y, z); p.add(m); return m; }, paper = c => { const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return new THREE.MeshBasicMaterial({map: t}); };
+  parts = parts || { // 여섯 개가 같은 모양을 나눠 씀
+    body: slab(w, d, 0.06, h, 0.012, [w - 0.07, d - 0.07, 0.04]).rotateX(-Math.PI / 2), floor: slab(w - 0.05, d - 0.05, 0.04, 0.04, 0.008).rotateX(-Math.PI / 2), front: new THREE.PlaneGeometry(w - 0.05, h - 0.05),
+    lid: slab(w + 0.05, d + 0.05, 0.075, 0.085, 0.02).rotateX(-Math.PI / 2), top: new THREE.PlaneGeometry(w - 0.05, d - 0.05).rotateX(-Math.PI / 2), haze: paper(hazy(w, d, 0)[0])
+  };
+  g.position.set(u * 0.665, 0, -0.085 * u * u); g.rotation.set(0.62, u * 0.075, 0, 'YXZ');
+  put(g, parts.body, [plastic.side, plastic.inner], 0, 0, 0);
+  put(g, parts.floor, plastic.inner, 0, 0.01, 0);
+  const [c, x] = hazy(w, h, 0.72), cw = c.width, ch = c.height, lw = cw * 0.66, lh = ch * 0.46, lx = (cw - lw) / 2, ly = ch * 0.35; // 앞면과 이름 라벨
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 7; x.shadowOffsetY = 2; x.fillStyle = '#fdfaf3'; x.beginPath(); x.moveTo(lx + 14, ly); x.arcTo(lx + lw, ly, lx + lw, ly + lh, 14); x.arcTo(lx + lw, ly + lh, lx, ly + lh, 14); x.arcTo(lx, ly + lh, lx, ly, 14); x.arcTo(lx, ly, lx + lw, ly, 14); x.fill(); x.restore();
+  x.fillStyle = '#5e1420'; x.font = FONT(108); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k, cw / 2, ly + lh / 2 + 7);
+  put(g, parts.front, paper(c), 0, h / 2, d / 2 + 0.002);
+  lid.position.set(0, h, d / 2); g.add(lid); // 경첩은 앞쪽: 굴리는 상자 쪽이 열려 속이 보이지 않음
+  put(lid, parts.lid, plastic.lid, 0, 0, -d / 2);
+  put(lid, parts.top, parts.haze, 0, 0.0865, -d / 2);
+  const sh = shape(k), s = 0.198 / sh.R, look = skin(k), m = put(lid, look.geo, look.mat, 0, 0.088 + sh.inr * s, -d / 2); m.scale.setScalar(s); // 종류를 알려 주는 주사위 장식
+  m.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)).multiply(upright(k, +k.slice(1)));
+  g.traverse(o => { o.userData.kind = k; }); rack.add(g); bins[k] = {g, lid, open: 0, busy: 0};
+};
+const upright = (kind, val) => { // val이 위를 보고 글자가 똑바로 선 자세
+  const f = shape(kind).faces.find(q => q.val === val), n = V(0, 0, kind === 'D4' ? -1 : 1), u = V(0, 1, 0);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u.clone().cross(n), u, n).multiply(new THREE.Matrix4().makeBasis(f.up.clone().cross(f.n), f.up, f.n).transpose()));
+};
+const warm = () => KINDS.forEach((k, i) => setTimeout(() => { buildBin(k); if (i === 5) { const v = rack.visible; rack.visible = true; gl.compile(scene, cam); rack.visible = v; } }, 300 + i * 90)); // 처음 열 때 멈칫하지 않도록 미리 만듦
+
+/* 카메라: view 0은 위에서 똑바로, 1은 물러나 비스듬히 */
+let open = false, view = 0; const near = {D: 1}, far = {D: 1, x: 0, y: 0}, TILT = 17 * Math.PI / 180, TURN = 11 * Math.PI / 180;
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2, mix = (a, b, t) => a + (b - a) * t;
+const place = (t, F = far) => {
+  const th = TILT * t, ph = TURN * t, D = mix(near.D, F.D, t), x = F.x * t, y = F.y * t;
+  cam.position.set(x + Math.sin(ph) * Math.sin(th) * D, y - Math.cos(ph) * Math.sin(th) * D, Math.cos(th) * D); cam.up.set(-Math.sin(ph), Math.cos(ph), 0); cam.lookAt(x, y, 0); cam.updateWorldMatrix(false, false);
+};
+let shown = -1, moved = true; // 마지막으로 맞춘 화면 전환 위치, 주사위가 움직였는지
+const look = () => {
+  if (view === shown) return; shown = view;
+  const t = ease(view); place(t); const rise = Math.max(0, (t - 0.25) / 0.75); box.visible = under.visible = view > 0; rack.visible = rise > 0;
+  box.scale.z = Math.max(0.01, Math.min(1, t / 0.35)); felt.scale.set((W + 0.4) * (view ? 1 : 2), (H + 0.4) * (view ? 1 : 2), 1); shade.scale.set(view ? W : 2 * W, view ? H : 2 * H, 1);
+  rack.position.y = rack.userData.y - (1 - rise) * rack.userData.drop; cam.updateMatrixWorld(true);
+};
+const render = () => {
+  look();
+  if (moved) { moved = false; gl.shadowMap.needsUpdate = true; for (const d of sim.dice) if (!d.fly) { const p = d.body.translation(); d.mesh.position.set(p.x, p.y, p.z); d.mesh.quaternion.copy(sim.pose(d)); } }
+  gl.render(scene, cam);
+};
+const fit = () => {
+  const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h || !sim || $('app').classList.contains('editing')) return; // 규칙을 적는 동안 자판 때문에 화면이 줄어도 상자는 그대로 둠
+  W = w / PX; H = h / PX; gl.setPixelRatio(Math.min(2.5, window.devicePixelRatio || 1)); gl.setSize(w, h, false);
+  near.D = H / 2 / Math.tan(Math.PI / 12) + 1.5; cam.aspect = w / h; cam.updateProjectionMatrix();
+  const m = Math.max(W, H) / 2 + 3; Object.assign(sun.shadow.camera, {left: -m, right: m, top: m, bottom: -m, near: 1, far: 60}); sun.shadow.camera.updateProjectionMatrix();
+  sim.setBox(W, H);
+  for (const [o, g] of [[box, slab(W + 0.95, H + 0.95, 0.55, 2.05, 0.1, [W, H, 0.12]).translate(0, 0, -0.35)], [under, new THREE.ShapeGeometry(roundRect(new THREE.Shape(), W + 0.95, H + 0.95, 0.6))]]) { o.geometry.dispose(); o.geometry = g; }
+  // 물러났을 때 상자가 보관함과 버튼 위에 꼭 맞게 들어오도록 거리와 중심을 맞춤
+  const per = h / (28 * Math.tan(Math.PI / 12)), size = Math.min(w, 430) - 16; rack.scale.setScalar(size / per / 4.02); rack.position.z = -14; rack.userData.y = -(h / 2 - 91) / per; rack.userData.drop = (91 + 0.3 * size) / per; // drop: 화면 아래로 완전히 나가는 거리
+  const area = {l: 8, r: w - 8, t: 14, b: h - 91 - 0.2 * size - 5}; Object.assign(far, {D: near.D * 1.5, x: 0, y: 0});
+  for (let i = 0; i < 14; i++) {
+    place(1); let l = 1e9, rr = -1e9, tt = 1e9, b = -1e9;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const z of [-0.35, 1.7]) { const q = V(sx * (W / 2 + 0.45), sy * (H / 2 + 0.45), z).project(cam), X = (q.x + 1) / 2 * w, Y = (1 - q.y) / 2 * h; l = Math.min(l, X); rr = Math.max(rr, X); tt = Math.min(tt, Y); b = Math.max(b, Y); }
+    const k = Math.max((rr - l) / (area.r - area.l), (b - tt) / Math.max(60, area.b - area.t)), u = 2 * far.D * Math.tan(Math.PI / 12) / h, dx = ((l + rr) / 2 - (area.l + area.r) / 2) * u, dy = (b - area.b) * u;
+    far.x += Math.cos(TURN) * dx + Math.sin(TURN) * dy; far.y += Math.sin(TURN) * dx - Math.cos(TURN) * dy; far.D *= k;
+  }
+  shown = -1; moved = true;   render();
+};
+const dress = d => { const {geo, mat} = skin(d.kind); d.mesh = new THREE.Mesh(geo, mat); d.mesh.castShadow = d.mesh.receiveShadow = true; scene.add(d.mesh); return d; };
+const deal = () => { // 고른 주사위를 초기 자세로
+  sim.dice.forEach(d => scene.remove(d.mesh)); sim.reset(KINDS.flatMap(k => Array(S.n[k]).fill(k))); sim.dice.forEach(dress);
+  memo(false); hint(); moved = true; render();
+};
+
+/* ---------- 효과음: 부딪힌 세기에 비례하는 짧은 소리 ---------- */
+let ac = null, noise = null, lastHit = 0;
+const audio = () => {
+  if (!S.snd) return;
+  try {
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); noise = ac.createBuffer(1, ac.sampleRate * 0.06, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 9); }
+    if (ac.state !== 'running') ac.resume();
+  } catch (e) { ac = null; }
+};
+const ready = () => S.snd && ac && ac.state === 'running';
+const play = (buffer, q, rate = 1) => { // 잡음 → 대역 필터 → 크기. [재생기, 주파수, 크기]를 돌려줌
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buffer; s.playbackRate.value = rate; f.type = 'bandpass'; f.Q.value = q;
+  s.connect(f).connect(g).connect(ac.destination); return [s, f.frequency, g.gain];
+};
+const hits = now => {
+  if (!sim.impacts.length) return; const top = sim.impacts.sort((a, b) => b - a).slice(0, 2); sim.impacts = [];
+  if (!ready() || now - lastHit < 22) return; lastHit = now;
+  for (const j of top) { const [s, f, g] = play(noise, 2.2, 0.8 + Math.random() * 0.5); f.value = 1500 + Math.random() * 1500; g.value = Math.min(0.9, (j / 14) ** 1.3); s.start(); }
+};
+const clack = (freq, gain, delay = 0, rate = 0.7) => { // 플라스틱에 닿는 소리
+  if (!ready()) return; const [s, f, g] = play(noise, 3.5, rate); f.value = freq * (0.92 + Math.random() * 0.16); g.value = gain; s.start(ac.currentTime + delay);
+};
+const stowed = () => { clack(1900, 0.34, 0, 1.7); clack(2500, 0.18, 0.038, 1.9); clack(2200, 0.09, 0.068, 1.9); }; // 작은 주사위가 떨어져 가볍게 톡톡
+
+let fibre = null;
+const paper = (dur, gain, f0, f1, rough, q, delay = 0) => { // 종이 소리: 거친 잡음을 짧게 훑음
+  if (!ready()) return;
+  if (!fibre) { fibre = [0, 1].map(k => { const n = Math.ceil(ac.sampleRate * 0.8), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let a = 0, w = 0; for (let i = 0; i < n; i++) { if (--w <= 0) { w = ac.sampleRate * (k ? 0.001 + Math.random() * 0.006 : 0.004 + Math.random() * 0.02); a = k ? Math.random() ** 2.5 : 0.35 + 0.65 * Math.random(); } d[i] = (Math.random() * 2 - 1) * a; } return b; }); }
+  const t = ac.currentTime + delay, [s, f, g] = play(fibre[rough], q); f.setValueAtTime(f0, t); f.exponentialRampToValueAtTime(f1, t + dur);
+  g.setValueAtTime(0.0001, t); g.linearRampToValueAtTime(gain, t + dur * 0.3); g.linearRampToValueAtTime(gain * 0.45, t + dur * 0.6); g.exponentialRampToValueAtTime(0.0001, t + dur); s.start(t, Math.random() * 0.2, dur);
+};
+const flipped = () => paper(0.34, 0.05, 2200, 4200, 0, 0.7), torn = (n = 1) => { // 스프링에서 뜯긴 뒤 펄럭이며 날아감. n: 장 수
+  for (let i = 0; i < n; i++) paper(0.36, i ? 0.07 : 0.13, 1700, 3600, 1, 0.6, i * 0.045);
+  for (let i = 0; i < 9; i++) clack(3000, 0.05 + 0.05 * Math.random(), 0.1 + i * 0.022 + Math.random() * 0.01, 2.2); // 구멍이 오른쪽부터 차례로 뜯기는 소리
+  paper(0.42, 0.1, 2600, 650, 0, 0.6, 0.26 + (n - 1) * 0.03);
+};
+const scratch = (dur, gain, delay = 0) => paper(dur, gain, 3400 + Math.random() * 600, 4600 + Math.random() * 800, 0, 1.6, delay); // 연필이 종이에 긁히는 소리
+const circled = () => { scratch(0.2, 0.06); scratch(0.24, 0.075, 0.15); }; // 동그라미: 왼쪽으로 한 번, 돌아오며 한 번
+const laid = () => { const at = calm() ? 0 : 0.42; paper(0.3, 0.03, 900, 1800, 0, 0.7, at - 0.25 > 0 ? at - 0.25 : 0); clack(850, 0.5, at, 0.6); clack(1250, 0.22, at + 0.055, 0.8); }; // 연필이 노트에 내려앉는 소리
+
+/* 결과 표시: 주사위 모양 다각형 안에 눈. 높은 눈부터, 같은 눈이면 면이 많은 주사위부터 */
+const BADGE = { // 40×40 칸 안의 꼭짓점, 글자 중심 높이, 글자 크기, 두 자리일 때의 비율
+  D4: ['20,1.500 38,35 2,35', 23.5, 21], D6: ['5,5 35,5 35,35 5,35', 20.5, 23], D8: ['20,2.5 37.5,20 20,37.5 2.5,20', 20.5, 20],
+  D10: ['20,1 37.500,27 20,39 2.500,27', 25, 19.5, 0.94], D12: ['20,3 37.5,16 31,36.5 9,36.5 2.5,16', 21.5, 21], D20: ['20,2 36,11 36,29 20,38 4,29 4,11', 20.5, 20]
+};
+const byRank = r => r.slice().sort((a, b) => b[1] - a[1] || b[0].slice(1) - a[0].slice(1));
+const total = r => r.reduce((t, d) => t + d[1], 0), sums = r => r.res || (r.length > 1 ? [['합', String(total(r))]] : []); // 기록 하나에 적을 [이름, 값]들
+const score = (dice, rules) => { // 큰 눈부터 늘어놓음. 규칙이 있으면 계산에 쓰인 주사위를 앞에 둠
+  const list = byRank(dice); if (!rules) return list;
+  const {out, used} = judge(rules, list), r = [...list.map((d, i) => [...d, used.has(i) ? 1 : 0])]; r.sort((a, b) => b[2] - a[2]); r.res = out; return r;
+};
+/* 손으로 그린 듯한 주사위. 기록 번호로 모양을 정해, 메모지와 노트의 그림이 같음 */
+const sketch = (r, no) => {
+  let sd = (no * 7919 + 11) % 2147483647; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647 - 0.5, some = r.some(d => d[2] === 0); rn(); rn();
+  return (r.res ? r : byRank(r)).map(([kind, v, on]) => ({kind, v, on, pts: BADGE[kind][0].split(' ').map(t => t.split(',').map(x => +x + rn() * 1.6)), turn: rn() * 7, line: some && on ? [rn() * 1.4, rn() * 1.6, rn() * 1.4] : null})); // line: 계산에 쓰인 주사위의 밑줄
+};
+const showScore = (el, r, no, px) => {
+  const row = px + 10; el.style.setProperty('--row', (no ? row : px + 10) + 'px'); const h = 40 * (no ? row : px + 10) / px, up = no ? 2 : 1.5;
+  el.innerHTML = (no ? `<span class="no">${no}.</span>` : '') + sketch(r, no || 1).map(({kind, v, on, pts, turn, line}) => {
+    const [, y, s, two = 0.88] = BADGE[kind], n = x => x.toFixed(1), u = up + 43;
+    return `<svg width="${px}" viewBox="0 0 40 ${n(h)}" role="img" aria-label="${kind} ${v}${on === 0 ? ' 쓰지 않음' : ''}"><g transform="translate(0 ${up}) rotate(${n(turn)} 20 20)"><polygon points="${pts.map(q => q.map(n).join()).join(' ')}" fill="none" stroke-width="2.3"/><text x="20" y="${y}" font-size="${v > 9 ? s * two : s}" text-anchor="middle" dominant-baseline="central" stroke="none" font-family="Nunito,Arial" font-weight="900" letter-spacing="-.5">${v}</text></g>${line ? `<path d="M2.500 ${n(u + line[0])}Q20 ${n(u + line[1])} 37.500 ${n(u + line[2])}" fill="none" stroke-width="2.4"/>` : ''}</svg>`;
+  }).join('');
+  for (const [name, v] of sums(r)) { const s = document.createElement('span'), b = document.createElement('b'); s.className = 'sum'; b.textContent = v; s.append(name ? name + ' ' : '', b); el.append(s); }
+};
+
+/* ---------- 굴리기 ---------- */
+let running = false, quiet = false, bank = 0; // quiet: 굴림이 아니라 가라앉히는 중
+const finish = () => {
+  $('app').classList.remove('bare'); // 숨겨 두었어도 굴린 결과는 다시 보여 줌
+  if (sim.result !== 'ok') { // 인정하지 않는 굴림: 눈도 기록도 남기지 않음
+    say(sim.result === 'weak' ? '회전수가 부족합니다' : '기댄 주사위가 있습니다'); return;
+  }
+  const r = score(sim.dice.map(d => [d.kind, d.val]), rulesOn(sim.dice.length));
+  say(''); showScore($('faces'), r, S.first + S.log.length, r.length <= 6 ? 41 : r.length <= 12 ? 36 : 31); memo(true);
+  S.log.push(r);
+  while (S.log.length > KEEP) { const n = paging()[1].at; S.log.splice(0, n); S.first += n; } // 넘치면 가장 오래된 장을 통째로 뺌
+  save(); drawLog();
+};
+/* 날아가는 주사위: 상자 속 자리와 보관함 입구 사이를 오감 */
+const flies = [], FLY = 640, LID = 170;
+const mouth = (k, y, z) => bins[k].g.localToWorld(V(0, y, z));
+const flyStep = (f, ms) => {
+  f.t = Math.min(1, f.t + ms / FLY); const u = f.out ? 1 - f.t : f.t, m = f.mesh, small = 0.1 * rack.scale.x; // u: 0은 상자 속, 1은 보관함 속
+  const over = mouth(f.k, BIN.h + 0.42, -0.2);
+  if (u < 0.8) { const e = ease(u / 0.8); m.position.copy(f.at).lerp(over, e); m.position.z += Math.sin(Math.PI * e) * 1.6; m.scale.setScalar(mix(1, small, e)); m.quaternion.setFromAxisAngle(f.axis, e * 5).multiply(f.q); }
+  else { m.position.copy(over).lerp(mouth(f.k, 0.16, -0.04), (u - 0.8) / 0.2); m.scale.setScalar(small); }
+  if (f.busy && (f.out ? f.t > 0.4 : f.t >= 1)) { f.busy = false; bins[f.k].busy--; }
+  if (f.t < 1) return true;
+  if (f.out) { m.scale.setScalar(1); f.d.fly = false; sim.impacts.push(5); if (!f.d.free) settle(); } else { scene.remove(m); stowed(); bins[f.k].snap = true; }
+  return false;
+};
+const launch = (d, out) => {
+  const p = d.body.translation(), f = {k: d.kind, d, out, mesh: d.mesh, t: 0, busy: true, at: V(p.x, p.y, p.z), q: sim.pose(d), axis: V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize()};
+  bins[d.kind].busy++; d.fly = moved = true; if (out) d.mesh.scale.setScalar(0.001); flies.push(f); wake();
+};
+const changed = () => { if (running && !quiet) { running = false; sim.moving = false; settle(); } memo(false); save(); hint(); }; // 굴리는 도중에 넣고 빼면 그 굴림은 무효
+const takeOut = k => { if (sim.dice.length >= MAX) return toast('주사위가 가득 찼습니다'); const d = dress(sim.add(k)); S.n[k]++; launch(d, true); changed(); };
+const putBack = d => { if (d.fly) return; launch(d, false); sim.remove(d); S.n[d.kind]--; changed(); settle(); };
+const settle = () => { if (!sim.dice.length) { running = quiet = false; return; } sim.rest(); running = quiet = true; bank = 0; wake(); };
+
+/* 화면 갱신: 움직이는 것이 있을 때만 돎 */
+let raf = 0, last = 0;
+const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+const frame = now => {
+  raf = 0; const ms = Math.min(34, Math.max(0, now - last)); last = now; let end = false, more = false;
+  if (running || flies.length) moved = true;
+  if (running) { bank += ms / 1000 * TIME * TUNE.speed; while (bank >= DT && !end) { bank -= DT; end = sim.step(); } }
+  const to = open ? 1 : 0; if (view !== to) { view = to > view ? Math.min(1, view + ms / 520) : Math.max(0, view - ms / 420); more = view !== to; }
+  for (const k in bins) { const b = bins[k], t = b.busy ? 1 : 0; if (b.open !== t) { b.open = t > b.open ? Math.min(1, b.open + ms / LID) : Math.max(0, b.open - ms / LID); b.lid.rotation.x = 1.05 * ease(b.open); if (!b.open && b.snap) { b.snap = false; clack(2600, 0.22, 0, 1.6); } more = true; } }
+  look(); for (let i = flies.length; i--;) if (flyStep(flies[i], ms)) more = true; else flies.splice(i, 1);
+  hits(now); render();
+  if (end) { running = false; if (quiet) quiet = false; else finish(); }
+  if ((running || more || flies.length || KINDS.some(k => bins[k] && bins[k].open !== (bins[k].busy ? 1 : 0))) && !raf) raf = requestAnimationFrame(frame);
+};
+const roll = (dir, s) => {
+  if (!sim || !sim.dice.length || open || sim.dice.some(d => d.fly)) return; // 설정이 열려 있으면 굴리지 않음
+  if (quiet) { quiet = running = false; sim.moving = false; }
+  if (!running) say('');
+  sim.kick(dir, Math.min(1, Math.max(0, s)));
+  if (!running) { running = true; bank = 0; wake(); }
+};
+
+/* 설정이 열렸을 때의 누르기: 보관함은 꺼내기(길게 누르면 그 종류를 모두 넣기), 주사위는 넣기 */
+let held = null; const ray = new THREE.Raycaster();
+const letGo = () => { if (held) clearTimeout(held.timer); held = null; };
+const grab = e => {
+  letGo(); const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (view < 0.98) return;
+  ray.setFromCamera({x: x / b.width * 2 - 1, y: 1 - y / b.height * 2}, cam); const hit = ray.intersectObjects(rack.children, true)[0], kind = hit && hit.object.userData.kind;
+  let die = null, best = 38; if (!kind) for (const d of sim.dice) { if (d.fly) continue; const q = d.mesh.position.clone().project(cam), L = Math.hypot((q.x + 1) / 2 * b.width - x, (1 - q.y) / 2 * b.height - y); if (L < best) { best = L; die = d; } } // 가장 가까운 주사위
+  held = {x: e.clientX, y: e.clientY, kind, die};
+  if (kind) held.timer = setTimeout(() => { held = null; sim.dice.filter(d => d.kind === kind && !d.fly).forEach((d, i) => setTimeout(() => { if (sim.dice.includes(d)) putBack(d); }, i * 70)); }, 550);
+};
+const drop = e => { const h = held; letGo(); if (!h || Math.hypot(e.clientX - h.x, e.clientY - h.y) > 14) return; if (h.kind) takeOut(h.kind); else if (h.die && sim.dice.includes(h.die)) putBack(h.die); };
+
+/* 스와이프와 문지르기: 손가락이 한 방향으로 움직이는 동안을 '한 획'으로 보고, 획마다 그 방향과 가장 빠른 속도로 한 번 밂.
+   방향이 60° 넘게 꺾이면 새 획. 계속 문지르면 흔들기처럼 방향이 바뀔 때마다 다시 밂 */
+let trail = null, stroke = null, strokeAt = 0, tap = null;
+const strokeKick = low => {
+  const k = stroke; if (!k || k.done || k.len < 24 || k.v < low || performance.now() - strokeAt < 70) return;
+  k.done = true; strokeAt = performance.now(); roll({x: k.x, y: -k.y}, (k.v - 0.08) / 0.55);
+};
+const track = e => {
+  const p = {x: e.clientX, y: e.clientY, t: e.timeStamp}, q = trail[trail.length - 1], step = Math.hypot(p.x - q.x, p.y - q.y);
+  trail.push(p); while (trail.length > 2 && p.t - trail[1].t > 45) trail.shift();
+  const f = trail[0], dx = p.x - f.x, dy = p.y - f.y, L = Math.hypot(dx, dy); if (L < 3) return;
+  const v = L / Math.max(12, p.t - f.t) / 6.02, ux = dx / L, uy = dy / L; // 화면 위 실제 속도 m/s
+  if (!stroke || ux * stroke.x + uy * stroke.y < 0.5) { strokeKick(0.1); stroke = {x: ux, y: uy, v, len: step, done: false}; }
+  else { stroke.len += step; if (v > stroke.v && !stroke.done) { stroke.v = v; stroke.x = ux; stroke.y = uy; } }
+  if (v < stroke.v * 0.75) strokeKick(0.1); // 가장 빠른 순간을 지나면 밂
+};
+canvas.addEventListener('pointerdown', e => {
+  if ($('app').classList.contains('editing')) return; // 규칙을 적는 동안에는 주사위를 건드리지 않음
+  if (!e.isPrimary) return; if (open) return grab(e);
+  trail = [{x: e.clientX, y: e.clientY, t: e.timeStamp, clientX: e.clientX, clientY: e.clientY}]; stroke = null; tap = trail[0]; try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+});
+const onMemo = e => { const q = $('memo').getBoundingClientRect(); return memoOn() && !$('app').matches('.bare,.toast,.editing') && e.clientX >= q.left && e.clientX <= q.right && e.clientY < q.bottom + 4; }; // 결과 종이는 누르기만 받고, 그 위에서 미는 것은 주사위를 굴림
+canvas.addEventListener('pointermove', e => { if (!trail) canvas.style.cursor = onMemo(e) ? 'pointer' : ''; if (!trail || !e.isPrimary) return; if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 10) tap = null; track(e); });
+canvas.addEventListener('pointercancel', e => { if (e.isPrimary) { trail = stroke = null; letGo(); } });
+canvas.addEventListener('pointerup', e => {
+  if (open) { audio(); return drop(e); }
+  if (!trail || !e.isPrimary) return; audio(); const q = trail[trail.length - 1];
+  if (tap && e.timeStamp - tap.t < 400 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) { trail = stroke = null; if (onMemo(tap)) { setup(true); showLog(true); } else $('app').classList.toggle('bare'); return; }
+  if (e.timeStamp - q.t < 90) strokeKick(0.04); // 움직이다가 뗀 경우만. 멈췄다 떼면 밀지 않음
+  trail = stroke = null;
+});
+
+/* 흔들기: 세기와 방향을 읽어 알맞은 흔들기로 바꿈 */
+const DM = window.DeviceMotionEvent, iosAsk = !!(DM && typeof DM.requestPermission === 'function'); // 허용을 물어야 하는 브라우저(아이폰, 최신 안드로이드 크롬)
+const UA = navigator.userAgent, IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const LOW = 6, HIGH = 45; // m/s²
+let events = 0, kickAt = 0, kickS = 0, kickDir = {x: 0, y: 0}, armed = false, late = false;
+const onMotion = e => {
+  const a = e.acceleration; if (!a || !Number.isFinite(a.x)) return;
+  if (!events++) { if (late && shake && !S.shk) { S.shk = armed = true; drawOpt(); } hint(); } // 신호가 늦게 온 기기: 꺼졌던 흔들기를 되살림
+  if (!S.shk) return;
+  const m = Math.hypot(a.x, a.y, a.z); if (m < LOW) return;
+  // iOS는 다른 브라우저와 부호가 반대. 주사위가 관성으로 쏠리는 방향으로 맞춤
+  const sg = IOS ? 1 : -1, r = -(screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
+  let x = a.x * sg, y = a.y * sg; const z = a.z * sg; [x, y] = [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+  const s = (m - LOW) / (HIGH - LOW), now = performance.now(), back = x * kickDir.x + y * kickDir.y < 0;
+  if (now - kickAt > (back ? 70 : 140) || s > kickS + 0.2) { kickAt = now; kickS = s; kickDir = {x, y, z}; roll(kickDir, s); }
+};
+const hint = () => { if (!running && !memoOn()) say(!sim?.dice.length ? '주사위를 선택하십시오' : ''); };
+/* 센서 허용: 설정에서 흔들기를 켤 때 페이지 권한과 iOS 권한을 차례로 요청.
+   iOS는 페이지를 새로 열 때마다 손가락이 닿은 뒤에야 센서를 내주므로, 켜 둔 상태면 첫 터치 때 다시 연결 */
+let perms = null, permState = 'unknown', wait = false, toastT = 0, kept = false;
+const toast = why => { // 설정 화면에서도 잠깐 보이는 알림. 가려 둔 굴린 결과는 끝나면 되돌림
+  kept = kept && $('app').classList.contains('toast') || memoOn(); say(why); $('app').classList.add('toast'); clearTimeout(toastT);
+  toastT = setTimeout(() => {
+    $('app').classList.remove('toast'); if ($('each').textContent !== why) return;
+    if (kept) { say(''); memo(true); } else say(sim?.dice.length ? '' : '주사위를 선택하십시오');
+  }, why.length > 30 ? 5500 : 2800);
+};
+const shakeOff = why => { S.shk = false; drawOpt(); hint(); if (why && (!running || quiet)) toast(why); };
+// 클로드 앱처럼 페이지에 센서를 넘겨주지 않는 곳과, 기기에서 신호가 오지 않는 경우를 구분
+const noSensor = () => permState === 'unavailable' ? `여기서는 센서를 쓸 수 없습니다. ${IOS ? 'Safari' : '브라우저'}에서 열어 주십시오` : '이 기기에서는 흔들기를 쓸 수 없습니다';
+const connect = async (byTouch, atOpen) => { // atOpen: 앱을 열자마자 조용히 확인. 이미 허용되어 있으면 터치 없이 바로 연결됨
+  if (armed || wait || !S.shk) return; wait = true;
+  try {
+    if (!DM) return shakeOff(byTouch ? '' : noSensor());
+    if (iosAsk) { let ok; const t0 = performance.now(); try { ok = await DM.requestPermission(); } catch (e) { if (!byTouch && permState === 'unavailable') shakeOff(noSensor()); return; } // 거절이 아니면 다음 터치 때 다시 시도
+      // 창을 띄우지 않고 곧바로 돌아온 거부는 예전에 거부한 답. 되돌리는 방법을 알려 줌. '묻기(prompt)'라는 답은 거부가 아니므로 그대로 연결해 봄
+      if (ok === 'denied') return shakeOff(atOpen ? '' : !byTouch && permState === 'unavailable' ? noSensor() : byTouch || performance.now() - t0 > 400 ? '센서 접근이 거부되어 흔들기를 껐습니다' : IOS ? `센서가 거부되어 있습니다. ${/CriOS|FxiOS|EdgiOS/.test(UA) ? '브라우저를' : '사파리를'} 완전히 종료했다가 다시 여십시오.` : '센서가 거부되어 있습니다. 브라우저의 사이트 설정에서 동작 센서를 허용하십시오.'); }
+    armed = true; addEventListener('devicemotion', onMotion);
+    setTimeout(() => { if (!events && S.shk) { armed = false; if (atOpen && iosAsk) return; /* 신호가 늦을 수 있으니 듣기는 계속하고, 다음 터치 때 다시 확인 */ if (atOpen) late = true; else removeEventListener('devicemotion', onMotion); shakeOff(byTouch ? '' : noSensor()); } }, 2000);
+  } finally { wait = false; }
+};
+let asked = false;
+const shakeOnNow = async () => {
+  asked = true; S.shk = true; save(); drawOpt();
+  if (perms && permState !== 'granted' && permState !== 'unavailable') { // 허용하면 페이지가 새로 열리고, 첫 터치 때 이어서 연결됨
+    try { await perms.request(['motion']); permState = String(await perms.state('motion')); } catch (e) {}
+    if (permState === 'denied') return shakeOff('센서 접근이 거부되어 흔들기를 껐습니다');
+  }
+  connect(false);
+};
+for (const t of ['touchend', 'click']) addEventListener(t, e => { if (S.shk && !armed && !e.target.closest?.('#shk')) { if (permState === 'prompt') { if (!asked) shakeOnNow(); } else if (iosAsk) connect(true); } }, true);
+(async () => {
+  await 0;
+  try { perms = window.claude?.use ? await window.claude.use('permissions') : null; if (perms) permState = String(await perms.state('motion')); } catch (e) {}
+  if (S.shk && (permState === 'denied' || permState === 'unavailable')) shakeOff();
+  if (S.shk && permState !== 'prompt') connect(true, true);
+})();
+
+/* ---------- 기록 노트: 앞 장부터 차례로 적고, 최신은 마지막 장의 맨 아래 ---------- */
+const isUp = id => $(id).classList.contains('up');
+const KEEP = 200, ROW = 44, LEAST = 27, // 줄 높이, 도형의 최소 간격. 줄 끝에는 합을 적을 자리를 남김
+  book = $('logp'), leafA = $('leafA'), air = $('air');
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const SMALL = '600 11.5px -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif', BIG = '900 15px Nunito,Arial', ruler = document.createElement('canvas').getContext('2d');
+const long = (font, t) => { ruler.font = font; return ruler.measureText(t).width; };
+const layout = (r, per, step) => { // 기록 하나의 글자 자리. 주사위 뒤에 이어 적고, 넘치면 다음 줄로 내림
+  const end = book.offsetWidth - 3; let row = Math.ceil(r.length / per) - 1, x = 42 + ((r.length - 1) % per + 1) * step + 5; const put = [];
+  for (const [name, v] of sums(r)) {
+    let n = name; if (long(SMALL, n) > 110) { while (long(SMALL, n + '…') > 110) n = n.slice(0, -1); n += '…'; }
+    v.split(/(?<=,) /).forEach((t, i) => {
+      const a = i || !n ? 0 : long(SMALL, n) + 3, b = long(BIG, t); if (x + a + b > end && x > 44) { row++; x = 44; }
+      if (a) put.push({t: n, x, row, font: SMALL}); put.push({t, x: x + a, row, font: BIG}); x += a + b + 4;
+    }); x += 7;
+  }
+  return {put, rows: row + 1};
+};
+const paging = () => { // 두 줄 이상인 기록은 장 사이에서 나누지 않음
+  const per = Math.max(4, Math.min(10, Math.floor((book.offsetWidth - 96) / LEAST))), rows = Math.max(3, Math.floor((book.offsetHeight - 40) / ROW)), out = [{at: 0, recs: []}];
+  let y = 0; out.per = per; out.step = Math.min(31, (book.offsetWidth - 96) / per);
+  S.log.forEach((r, i) => { const h = layout(r, per, out.step).rows; if (y && y + h > rows) { out.push({at: i, recs: []}); y = 0; } out[out.length - 1].recs.push(r); y += h; });
+  return out;
+};
+/* 종이 한 장을 그림. torn이면 스프링 구멍이 위로 뜯어진 자국을 냄 */
+const RINGS = 15, dpr = () => Math.min(3, devicePixelRatio || 1); let fine = 3; // fine: 움직이는 종이의 해상도 상한
+const rip = (c, w) => { // 스프링에서 뜯긴 구멍 자국
+  for (let i = 0; i < RINGS; i++) {
+    const x = ringX(w, i), j = a => (Math.random() - 0.5) * a, side = Math.random() < 0.5 ? -1 : 1, lean = Math.random() * 5 * side; // 구멍마다 다르게 찢어짐
+    const edge = [[x - 6, 13 + j(1)], [x - 4.5 + j(1.5), 8.5 + j(1.5)], [x - 6.2 + lean * 0.4 + j(2), 5.5 + j(1.5)], [x - 4.8 + lean + j(2), 2.8 + j(1)], [x - 7 + lean + j(3), -1], [x + 7 + lean + j(3), -1], [x + 5 + lean + j(2), 3 + j(1)], [x + 6.4 + lean * 0.4 + j(2), 5.8 + j(1.5)], [x + 4.6 + j(1.5), 8.7 + j(1.5)], [x + 6, 13 + j(1)]];
+    const way = o => { c.beginPath(); edge.forEach(([a, b], n) => n ? c.lineTo(a, b + o) : c.moveTo(a, b + o)); c.ellipse(x, 13 + o, 6, 4.6, 0, 0, Math.PI); c.closePath(); };
+    way(0); c.strokeStyle = '#fffefa'; c.lineWidth = 3; c.stroke(); c.strokeStyle = 'rgba(120,105,80,.35)'; c.lineWidth = 1; c.stroke(); // 찢긴 섬유의 흰 가장자리
+    c.globalCompositeOperation = 'destination-out'; way(0); c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over';
+  }
+};
+const paint = (p, el = document.createElement('canvas')) => {
+  const w = book.offsetWidth, h = book.offsetHeight - 8, k = el.id ? dpr() : Math.min(fine, dpr()), c = el.getContext('2d'); el.width = Math.round(w * k); el.height = Math.round(h * k); c.setTransform(el.width / w, 0, 0, el.height / h, 0, 0);
+  c.beginPath(); c.moveTo(4, 0); c.arcTo(w, 0, w, h, 4); c.arcTo(w, h, 0, h, 7); c.arcTo(0, h, 0, 0, 7); c.arcTo(0, 0, w, 0, 4); c.closePath(); c.clip();
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#fdfbf3'); g.addColorStop(1, '#f9f5e9'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#b9c6d6'; for (let y = 22.8; y < h; y += ROW) c.fillRect(0, y, w, 1.2);
+  c.fillStyle = 'rgba(205,80,80,.55)'; c.fillRect(36, 0, 1.2, h);
+  if (pages[p]) {
+    const per = pages.per, STEP = pages.step, DIE = STEP - 1.8; let row = 0; c.lineJoin = 'round';
+    pages[p].recs.forEach((r, i) => { // 손으로 그린 듯한 도형. 기록 번호로 모양을 정해 다시 그려도 같음
+      const no = S.first + pages[p].at + i, {put, rows} = layout(r, per, STEP);
+      c.fillStyle = c.strokeStyle = '#2c3c70'; c.textAlign = 'right'; c.font = `900 ${no > 999 ? 11 : 14}px Nunito,Arial`; c.fillText(no + '.', 33, 23 + row * ROW + 32.4); c.textAlign = 'center';
+      sketch(r, no).forEach(({kind, v, pts, turn, line}, j) => {
+        const [, ty, ts, two = 0.88] = BADGE[kind], size = (v > 9 ? ts * two : ts) * 0.96, x = 42 + j % per * STEP, y = 23 + (row + Math.floor(j / per)) * ROW;
+        c.save(); c.translate(x + DIE / 2, y + 39 - DIE / 2); c.rotate(turn * Math.PI / 180); c.scale(DIE / 40, DIE / 40); c.translate(-20, -20);
+        c.beginPath(); pts.forEach(([x, y], n) => n ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.lineWidth = 2.3; c.stroke(); c.font = `900 ${size}px Nunito,Arial`; c.fillText(v, 20, ty + 0.329 * size); c.restore();
+        if (line) { const u = y + 40.6; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 2, u + line[0]); c.quadraticCurveTo(x + DIE / 2, u + line[1], x + DIE - 2, u + line[2]); c.stroke(); }
+      });
+      c.textAlign = 'left'; for (const q of put) { c.font = q.font; c.fillText(q.t, q.x, 23 + (row + q.row + 1) * ROW - (q.font === BIG ? 13 : 13.5)); }
+      row += rows;
+    });
+    c.fillStyle = '#8b8472'; c.textAlign = 'right'; c.font = '900 14px Nunito,Arial'; c.fillText(`${p + 1} / ${pages.length}`, w - 12, h - 7.9);
+  }
+  return el;
+};
+/* 휘는 종이: 길이 방향으로 잘게 나눈 띠를 원근에 맞춰 그림. axis 'y'는 위아래로, 'x'는 좌우로 휨 */
+const EYE = 1500, sm = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+let box0 = null; // 노트의 자리. 종이가 움직이는 동안은 다시 재지 않음
+const clearAir = () => {
+  const k = Math.min(fine, dpr()), c = air.getContext('2d');
+  if (air.hidden) { const b = box0 = book.getBoundingClientRect(), W = innerWidth, H = innerHeight; air.hidden = false; air.width = Math.round(W * k); air.height = Math.round(H * k); Object.assign(air.style, {left: -b.left + 'px', top: -b.top + 'px', width: W + 'px', height: H + 'px'}); }
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, air.width, air.height); c.setTransform(k, 0, 0, k, 0, 0); return [c, box0];
+};
+const hideAir = () => { air.hidden = true; fine = 3; air.width = air.height = 0; };
+/* 스프링: 옆에서 보면 종이 구멍(위에서 HOLE)을 지나 앞으로 나왔다가 위로 넘어 뒤로 가는 둥근 고리 */
+const HOLE = 12.5, RY = -1.25, RR = 13.75, ringZ = y => Math.abs(y - RY) < RR ? Math.sqrt(RR * RR - (y - RY) ** 2) : 0; // 그 높이에서 고리 앞면이 튀어나온 정도
+const ringX = (w, i) => 16 + (w - 32) * i / (RINGS - 1);
+const holes = (c, w) => { c.fillStyle = '#3b332b'; for (let i = 0; i < RINGS; i++) { c.beginPath(); c.ellipse(ringX(w, i), HOLE, 6, 4.5, 0, 0, 7); c.fill(); } };
+let springs = null; // 한 번 그려 두고 옮겨 찍음
+const coil = (c, w) => {
+  const k = dpr(), key = w + '/' + k; if (springs?.key !== key) { springs = document.createElement('canvas'); springs.key = key; springs.width = Math.round(w * k); springs.height = Math.round(32 * k); const x = springs.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 16 * k); wind(x, w); }
+  c.drawImage(springs, 0, -16, w, 32);
+};
+const wind = (c, w) => {
+  for (let i = 0; i < RINGS; i++) {
+    const x = ringX(w, i), top = RY - RR, tall = 2 * RR - 0.5, pill = (dx, dy) => { c.beginPath(); c.moveTo(x - 4 + dx, top + 4 + dy); c.arc(x + dx, top + 4 + dy, 4, Math.PI, 0); c.lineTo(x + 4 + dx, top + tall - 4 + dy); c.arc(x + dx, top + tall - 4 + dy, 4, 0, Math.PI); c.closePath(); c.fill(); };
+    c.fillStyle = 'rgba(0,0,0,.13)'; pill(1.6, 1.6); pill(0.8, 0.8);
+    const g = c.createLinearGradient(x - 4, 0, x + 4, 0); g.addColorStop(0, '#6d6f73'); g.addColorStop(0.4, '#f2f3f5'); g.addColorStop(0.65, '#a4a7ac'); g.addColorStop(1, '#55575b'); c.fillStyle = g; pill(0, 0);
+    const v = c.createLinearGradient(0, top, 0, top + tall); v.addColorStop(0, 'rgba(30,26,22,.5)'); v.addColorStop(0.22, 'rgba(30,26,22,0)'); v.addColorStop(0.72, 'rgba(30,26,22,0)'); v.addColorStop(1, 'rgba(30,26,22,.6)'); c.fillStyle = v; pill(0, 0); // 뒤로 넘어가고 구멍으로 들어가는 양 끝은 어둡게
+  }
+};
+const drawRings = (el = $('rings')) => { const w = book.offsetWidth, k = dpr(), c = el.getContext('2d'); if (el.key === w + '/' + k) return; el.key = w + '/' + k; el.width = Math.round(w * k); el.height = Math.round(44 * k); el.style.width = w + 'px'; el.style.height = '44px'; c.setTransform(k, 0, 0, k, 0, 20 * k); holes(c, w); coil(c, w); };
+const bend = (c, tex, axis, w, h, lift, angle) => { // 원점은 종이의 왼쪽 위(축 쪽), angle(0..1)은 그 자리의 기울기
+  const len = axis === 'y' ? h : w, wide = axis === 'y' ? w : h, list = [];
+  const put = (s0, s1, a, p, z, p1, z1) => { const k0 = EYE / (EYE - z), k1 = EYE / (EYE - z1), q0 = p * k0, q1 = p1 * k1, m = (z + z1) / 2; list.push({s0, s1, a, z: m, q0, q1, k: (k0 + k1) / 2, over: axis === 'y' && m > ringZ((q0 + q1) / 2) + 0.4}); };
+  if (axis === 'x') { // 비스듬한 종이(slant): lift까지는 바닥에 붙어 있고, 거기서부터 말려 올라감
+    let s = lift, p = lift, z = 0; while (s < len - 0.01) { const ds = Math.min(len - s, angle(s - lift) < angle(1e4) ? 1.8 : 12), a = angle(s + ds / 2 - lift), p1 = p + Math.cos(a) * ds, z1 = z + Math.sin(a) * ds; if (s + ds > 0) put(Math.max(0, s), s + ds, a, p, z, p1, z1); p = p1; z = z1; s += ds; }
+  } else { // 구멍은 당겨지는 쪽으로 고리를 따라 미끄러짐. 구멍 위 여백은 고리 안쪽, 나머지는 바깥쪽
+    const a0 = angle(HOLE / len), cs = Math.cos(a0), sn = Math.sin(a0), hy = RY + RR * cs, hz = RR * sn;
+    for (let i = 0; i < 8; i++) { const s0 = HOLE * i / 8, s1 = HOLE * (i + 1) / 8; put(s0, s1, a0, hy + (s0 - HOLE) * cs, hz + (s0 - HOLE) * sn, hy + (s1 - HOLE) * cs, hz + (s1 - HOLE) * sn); }
+    let p = hy, z = hz, s0 = HOLE; while (s0 < len - 0.01) { const s1 = Math.min(len, s0 + (s0 < 48 ? 1.5 : 4)), a = angle((s0 + s1) / 2 / len), p1 = p + Math.cos(a) * (s1 - s0), z1 = z + Math.sin(a) * (s1 - s0); put(s0, s1, a, p, z, p1, z1); p = p1; z = z1; s0 = s1; }
+  }
+  list.sort((m, n) => m.over - n.over || m.z - n.z);
+  const {d: K, e: E, f: F} = c.getTransform(); let ring = axis === 'y'; // 스프링보다 뒤에 있는 부분을 먼저, 그 위에 스프링, 끝으로 스프링보다 앞에 있는 부분
+  for (const b of list) {
+    if (ring && b.over) { ring = false; coil(c, w); }
+    const front = b.q1 >= b.q0, thin = Math.abs(b.q1 - b.q0), lo = Math.min(b.q0, b.q1), o = wide / 2 * (1 - b.k), v = wide * b.k, sl = Math.abs(Math.sin(b.a));
+    const t = tex[front ? 'face' : 'rear'], f = (axis === 'y' ? t.height : t.width) / len, u = (b.s1 - b.s0) * f, src = (front ? b.s0 : len - b.s1) * f; // 뒷면 그림은 휘는 방향으로 뒤집어 둠
+    const pad = 0.4, su = Math.min(u, pad * u / Math.max(0.01, thin)), step = su / pad; let s0 = Math.max(0, src - su), s1 = Math.min(len * f, src + u + su), q = lo - (src - s0) / step, d = thin + (s1 - s0 - u) / step; // 띠 사이가 벌어지지 않게 그림과 자리를 같은 비율로 조금 넓힘
+    { const G = axis === 'y' ? F : E, a = (Math.floor(q * K + G) - G) / K, z = (Math.ceil((q + d) * K + G) - G) / K; s0 = Math.max(0, s0 - (q - a) * step); s1 = Math.min(len * f, s1 + (z - q - d) * step); q = a; d = z - a; } // 경계를 화소에 맞춰 줄무늬가 생기지 않게 함
+    const lay = im => axis === 'y' ? c.drawImage(im, 0, s0, im.width, s1 - s0, o, q, v, d) : c.drawImage(im, s0, 0, s1 - s0, im.height, q, o, d, v);
+    lay(t); if (t.tab) c.drawImage(t.tab, 0, s0, t.tab.width, s1 - s0, o - TAB * b.k, q, TAB * b.k, d); const dim = front ? 0.17 * sl : 0.05 + 0.13 * sl; if (dim < 0.004) continue; c.globalAlpha = dim; // 기울수록 어둡게
+    if (tex.dim) lay(tex[front ? 'dim' : 'dark']); // 뜯긴 종이는 뚫린 자리를 비워 둠
+    else { const e = Math.max(0, 7 - len + (b.s0 + b.s1) / 2), g = (e && 7 - Math.sqrt(49 - e * e)) * b.k; c.fillStyle = '#33270f'; c.fillRect(o + g, q, v - 2 * g, d); } // 아래쪽 둥근 모서리는 비켜 감
+    c.globalAlpha = 1;
+  }
+  if (ring) coil(c, w);
+};
+const tint = (src, col, flip) => { const el = document.createElement('canvas'); el.width = src.width; el.height = src.height; const c = el.getContext('2d'); if (flip === 'x') c.setTransform(-1, 0, 0, 1, el.width, 0); if (flip === 'y') c.setTransform(1, 0, 0, -1, 0, el.height); c.drawImage(src, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = col; c.fillRect(0, 0, el.width, el.height); return el; };
+const both = p => sides(paint(p), book.offsetWidth); // 앞면과 뒷면
+const loose = face => ({face, rear: tint(face, '#f6f0e1', 'x'), dim: tint(face, '#33270f'), dark: tint(face, '#33270f', 'x')}); // 뜯긴 종이의 앞뒤
+const sides = (face, w) => { // 구멍을 뚫은 앞면과 뒷면
+  const k = face.width / w, rear = tint(face, '#f6f0e1', 'y'); let c = face.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); holes(c, w); c = rear.getContext('2d'); c.globalCompositeOperation = 'source-over'; c.setTransform(k, 0, 0, -k, 0, rear.height); holes(c, w); return {face, rear};
+};
+/* 찢기: 종이가 오른쪽 아래 꼭짓점에서 왼쪽 위로, 비스듬한 축을 따라 말려 감. s는 왼쪽 위 꼭짓점에서 그 방향으로 잰 거리 */
+const SLANT = 0.62, CS = Math.cos(SLANT), SN = Math.sin(SLANT), span = (w, h) => w * CS + h * SN, reach = h => Math.min(135, h * SN * 0.5); // reach: 찢으려고 꼭짓점을 들어 올린 길이
+const slant = (flat, w, h) => { // flat: 아직 붙어 있는 부분, roll: 뜯겨 말린 부분(비스듬히 돌려 둔 그림)
+  const k = flat.width / w, t = document.createElement('canvas'), q = document.createElement('canvas'); t.width = flat.width; t.height = flat.height; let c = t.getContext('2d'); c.drawImage(flat, 0, 0); c.setTransform(k, 0, 0, k, 0, 0); rip(c, w);
+  q.width = Math.ceil(span(w, h) * k); q.height = Math.ceil((w * SN + h * CS) * k); c = q.getContext('2d'); c.setTransform(CS, -SN, SN, CS, 0, w * SN * k); c.drawImage(t, 0, 0);
+  c = flat.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); holes(c, w); return {flat, roll: loose(q)};
+};
+const beyond = (c, s, side) => { c.rotate(SLANT); c.beginPath(); c.rect(side < 0 ? -4000 : s, -4000, side < 0 ? s + 4000 : 8000, 8000); c.rotate(-SLANT); c.clip(); }; // s의 안쪽(-1)이나 바깥쪽(1)에만 그림
+const stay = (c, set, w, h, s) => { if (s <= 0) return; c.save(); beyond(c, s, -1); c.drawImage(set.flat, 0, 0, w, h); c.restore(); };
+const sheet = document.createElement('canvas');
+const curlUp = (c, set, w, h, s, R, top) => { // s부터 말린 부분. R: 말리는 반지름, top: 가장 기운 각도
+  const L = span(w, h), T = w * SN + h * CS, at = d => Math.min(top, d / R); if (s > L - 1) return; c.save();
+  if (s > -R) { c.save(); c.beginPath(); c.rect(0, 0, w, h); c.clip(); c.rotate(SLANT); const g = c.createLinearGradient(s, 0, s + R + 50, 0), a = Math.min(0.34, (L - s) / 260); g.addColorStop(0, `rgba(26,18,8,${a})`); g.addColorStop(1, 'rgba(26,18,8,0)'); c.fillStyle = g; c.fillRect(s, -w * SN, R + 50, T); c.restore(); } // 들린 종이 밑의 그늘
+  c.rotate(SLANT); c.translate(0, -w * SN);
+  const left = [], right = []; let p = s, z = 0, lo = Math.max(0, s), hi = lo, big = 1; if (s < 0) lo = 1e9, hi = -1e9; // 접혀 넘어온 부분의 윤곽으로 부드러운 그림자를 드리움
+  for (let u = s; u < L; u += 6) { const a = at(u + 3 - s); p += Math.cos(a) * 6; z += Math.sin(a) * 6; if (u < -6) continue; const k = EYE / (EYE - z); lo = Math.min(lo, p * k); hi = Math.max(hi, p * k); big = Math.max(big, k); if (a < 1.5 || u < 0) continue; const x0 = Math.max(0, (u - h * SN) / CS), x1 = Math.min(w, u / CS), y = x => ((u * CS - x) / SN + w * SN - T / 2) * k + T / 2; left.push([p * k, y(x0)]); right.push([p * k, y(x1)]); }
+  if (left.length > 1) { c.fillStyle = 'rgba(26,18,8,.045)'; for (let i = 1; i < 7; i++) { c.beginPath(); [...left, ...right.reverse()].forEach(([x, y], n) => n ? c.lineTo(x - 2 * i, y + 1.6 * i) : c.moveTo(x - 2 * i, y + 1.6 * i)); right.reverse(); c.closePath(); c.fill(); } }
+  const K = set.roll.face.width / L, x0 = Math.floor(lo * K) - 12 * K, y0 = Math.floor(-T * (big - 1) / 2 * K) - 2, W = Math.ceil(hi * K + 12 * K - x0), H = Math.ceil(T * big * K) + 6; // 돌리지 않고 화소에 맞춰 그린 뒤 한 번에 돌려 옮김. 띠 사이에 줄무늬가 생기지 않음
+  if (sheet.width < W || sheet.height < H) { sheet.width = Math.max(sheet.width, W); sheet.height = Math.max(sheet.height, H); } const q = sheet.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, sheet.width, sheet.height); q.setTransform(K, 0, 0, K, -x0, -y0);
+  bend(q, set.roll, 'x', L, T, s, at); c.drawImage(sheet, 0, 0, W, H, x0 / K, y0 / K, W / K, H / K); c.restore();
+};
+/* 날아가는 동안(u: 0..1)의 모습. up은 미리 들고 있던 정도, room은 종이 왼쪽에 남은 화면 */
+const away = (w, h, room, up) => { const from = span(w, h) - up * reach(h), to = -(room + 0.25 * w + 150) / CS; return {ms: Math.min(640, 330 + 0.13 * (from - to)), at: u => [from + (to - from) * u ** 1.7, 36 + 40 * u, 2.4 + 0.55 * Math.min(1, 1.6 * u)]}; };
+let pages = [];
+let inked = ''; // 지금 노트에 그려져 있는 장
+const show = p => { const key = [p, S.first, S.log.length, pages.length, book.offsetWidth, book.offsetHeight, dpr()].join(); if (key !== inked) { inked = key; paint(p, $('ink')); } };
+const drawLog = () => {
+  $('wipe').classList.toggle('off', !isUp('logp') || !S.log.length); if (!isUp('logp')) return;
+  pages = paging(); logf.to(logf.page); const page = logf.page; show(page); drawRings(); leafA.style.setProperty('--sh', 0);
+  $('read').textContent = pages[page].recs.map((r, i) => `${S.first + pages[page].at + i}번 ${(r.res ? r : byRank(r)).map(d => d[0] + ' ' + d[1] + (d[2] === 0 ? ' 쓰지 않음' : '')).join(', ')}${sums(r).map(x => ', ' + x.join(' ').trim()).join('')}`).join('. ') + `. ${page + 1} / ${pages.length}장`;
+  book.setAttribute('aria-label', S.log.length ? '기록 노트. 위아래 화살표로 넘김' : '기록 노트. 아직 기록이 없습니다');
+};
+/* 넘기기: 종이 끝이 먼저 말려 올라가고 스프링 쪽이 뒤따라, 0도(덮임)에서 270도(뒤로 넘어감)까지 돎 */
+const LAG = 0.5;
+const flips = o => { // o: 노트(el), 움직이는 종이를 그릴 곳(air), 장 수(count), 한 장의 그림(tex), 밑에 깔 장 보이기(show), 끝났을 때(after), 그늘(shade), 막을 때(locked)
+  const f = {page: 0, want: 0}; let set = [], raf = 0, at0 = 0, last = -1e9, shown = -1, sum = 0, sumAt = 0, pull = null; const cache = new Map(); // set: 넘어가는 중인 종이들. page보다 앞의 종이는 넘어가고(1) 뒤의 종이는 덮임(0)
+  const tex = i => cache.get(i) || (cache.set(i, o.tex(i)), cache.get(i)), angle = t => u => 1.5 * Math.PI * sm(t * (1 + LAG) - LAG * (1 - u));
+  const draw = () => {
+    o.start?.(); const k = dpr(), W = innerWidth, H = innerHeight, x = o.el.offsetLeft, y = o.el.offsetTop, w = o.el.offsetWidth, h = o.el.offsetHeight - 8, a = o.air, c = a.getContext('2d'); a.hidden = false;
+    if (a.width !== Math.round(W * k) || a.height !== Math.round(H * k)) { a.width = Math.round(W * k); a.height = Math.round(H * k); }
+    Object.assign(a.style, {left: -x + 'px', top: -y + 'px', width: a.width / k + 'px', height: a.height / k + 'px'}); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, a.width, a.height); c.setTransform(k, 0, 0, k, Math.round(x * k), Math.round((y + 8) * k));
+    if (set[0].corner) { // 찢을 준비: 꼭짓점만 들림. 나머지는 원래 종이가 그대로 보임
+      const l = set[0], s = span(w, h) - l.t * reach(h); if (shown !== f.page) o.show(shown = f.page); c.save(); beyond(c, s, 1); c.drawImage(l.under, 0, 0, w, h); c.restore(); return curlUp(c, l.tex, w, h, s, 36, 2.4);
+    }
+    set.sort((m, n) => m.i - n.i); const low = set[set.length - 1]; if (shown !== low.i + 1) o.show(shown = low.i + 1);
+    let p = 0, z = 0; const lie = angle(low.t); for (let i = 0; i < 30; i++) { const a = lie((i + 0.5) / 30); p += Math.cos(a) * h / 30; z += Math.sin(a) * h / 30; }
+    const edge = Math.min(h, Math.max(0, p)), far = 14 + z * 0.22, dark = 0.34 * Math.min(1, z / 60) * (z > 0 ? 1 : 0); // 들린 종이 끝이 아래 장에 드리우는 그림자
+    if (dark > 0 && edge < h) { const g = c.createLinearGradient(0, edge, 0, edge + far); g.addColorStop(0, `rgba(26,18,8,${dark})`); g.addColorStop(1, 'rgba(26,18,8,0)'); c.fillStyle = g; c.fillRect(0, edge, w, Math.min(far, h - edge)); }
+    o.shade(z > 0 && p > 0 ? 0.08 * p / h : 0); const one = l => bend(c, l.tex, 'y', w, h, 0, angle(l.t));
+    if (set.length === 1) return one(low);
+    c.save(); c.beginPath(); c.rect(-W, -H, 3 * W, H); c.clip(); set.forEach(one); c.restore(); // 스프링 위쪽은 나중에 넘어간 종이가 앞,
+    c.save(); c.beginPath(); c.rect(-W, 0, 3 * W, H); c.clip(); for (let i = set.length; i--;) one(set[i]); c.restore(); // 아래쪽은 먼저 들린 종이가 앞
+  };
+  const rest = () => { cancelAnimationFrame(raf); raf = 0; set = []; cache.clear(); shown = -1; o.air.hidden = true; o.air.width = o.air.height = 0; o.shade(0); o.show(f.page); o.after(); };
+  const launch = now => { const d = Math.sign(f.want - f.page), i = d > 0 ? f.page : f.page - 1; if (!set.some(l => l.i === i)) set.push({i, tex: tex(i), t: d > 0 ? 0 : 1}); f.page += d; last = now; flipped(); };
+  const step = now => {
+    const dt = Math.min(50, Math.max(0, now - at0)); at0 = now; if (f.page !== f.want && now - last >= 75) launch(now); // 앞 장이 넘어가는 동안 다음 장이 뒤따름
+    set = set.filter(l => {
+      if (l.held) return true; if (l.grip) { l.t += (1 - l.t) * (1 - Math.exp(-dt / 80)); if (l.t > 0.996) l.t = 1; return true; } const goal = l.corner ? 0 : l.bump ? 0.13 : l.i < f.page ? 1 : 0, d = Math.sign(goal - l.t); l.t += d * dt / (l.corner ? 200 : l.bump || l.end ? 700 : 460);
+      if (d && d * (goal - l.t) > 0) return true; l.t = goal; if (l.bump) { l.bump = false; return true; } return false;
+    });
+    if (!set.length && f.page === f.want) return rest(); if (set.length) draw(); raf = set.length && f.page === f.want && set.every(l => l.grip && l.t === 1) ? 0 : requestAnimationFrame(step); // 붙잡고 있는 동안은 그림을 다시 그리지 않음
+  };
+  const go = () => { if (calm()) { f.page = f.want; return rest(); } if (!raf) { at0 = performance.now(); raf = requestAnimationFrame(step); } };
+  f.finish = () => { pull = null; if (set.length || f.page !== f.want) { f.page = f.want; rest(); } };
+  f.grip = on => { // 찢을 준비: 보던 장의 오른쪽 아래 꼭짓점을 들고 있음. 놓으면 다시 덮임
+    if (on) { if (calm()) return; f.finish(); const w = o.el.offsetWidth, h = o.el.offsetHeight - 8; set.push({i: f.page, tex: slant(paint(f.page), w, h), under: paint(f.page + 1), t: 0, grip: true, corner: true}); flipped(); } else { const l = set.find(l => l.grip); if (!l) return; l.grip = false; } go();
+  };
+  f.lifted = () => set.find(l => l.corner)?.t || 0;
+  f.to = p => { f.page = f.want = Math.max(0, Math.min(p, o.count() - 1)); };
+  f.turn = d => {
+    if (o.locked() || pull?.leaf) return; ask(false); set = set.filter(l => !l.corner); const to = Math.max(0, Math.min(f.want + d, o.count() - 1));
+    if (to === f.want) { if (d > 0 && !set.length && !calm()) { set.push({i: f.page, tex: tex(f.page), t: 0, bump: true, end: true}); go(); } return; } // 마지막 장은 살짝 들렸다 내려옴
+    f.want = to; go();
+  };
+  o.el.addEventListener('pointerdown', e => { if (!e.isPrimary || e.button || o.locked()) return; if (!set.every(l => l.corner)) f.finish(); pull = {id: e.pointerId, y: e.clientY, last: e.clientY, at: e.timeStamp, v: 0}; });
+  o.el.addEventListener('pointermove', e => {
+    if (!pull || e.pointerId !== pull.id) return; const dy = e.clientY - pull.y, dt = e.timeStamp - pull.at; if (dt > 0) { pull.v = 0.6 * (e.clientY - pull.last) / dt + 0.4 * pull.v; pull.last = e.clientY; pull.at = e.timeStamp; }
+    if (!pull.leaf) { if (Math.abs(dy) < 7) return; const d = dy < 0 ? 1 : -1; if (d < 0 && !f.page) return; const i = d > 0 ? f.page : f.page - 1; pull.d = d; pull.leaf = {i, tex: tex(i), t: d > 0 ? 0 : 1, held: true, end: d > 0 && f.page === o.count() - 1}; set = [pull.leaf]; try { o.el.setPointerCapture(e.pointerId); } catch (x) {} }
+    const l = pull.leaf, far = Math.max(0, -dy * pull.d); l.t = l.end ? 0.2 * (1 - Math.exp(-far / 140)) : pull.d > 0 ? Math.min(1, far / (o.el.offsetHeight * 0.9)) : Math.max(0, 1 - far / (o.el.offsetHeight * 0.9)); draw();
+  });
+  const drop = e => {
+    if (!pull || e.pointerId !== pull.id) return; const q = pull, l = q.leaf; pull = null; if (!l) return; l.held = false; f.slid = performance.now();
+    const along = (e.timeStamp - q.at > 90 ? 0 : -q.v) * q.d, done = q.d > 0 ? l.t : 1 - l.t; if (e.type === 'pointerup' && !l.end && Math.abs(e.clientY - q.y) > 24 && (along > 0.35 || done > 0.33 && along > -0.2)) { f.page = f.want = f.page + q.d; flipped(); }
+    const stop = x => { x.stopPropagation(); x.preventDefault(); }; o.el.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => o.el.removeEventListener('click', stop, true), 60); go(); // 넘기려고 민 것이 글자를 누른 것이 되지 않게 함
+  };
+  o.el.addEventListener('pointerup', drop); o.el.addEventListener('pointercancel', drop);
+  o.el.addEventListener('keydown', e => { const d = {ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1}[e.key]; if (d && !o.locked()) { e.preventDefault(); f.turn(d); } });
+  o.el.addEventListener('wheel', e => { // 위로 굴리면 종이가 위로 넘어가 뒷장이 나옴
+    if (o.locked() || e.ctrlKey) return; e.preventDefault(); let d = -e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1); if (e.webkitDirectionInvertedFromDevice) d = -d; if (!d) return;
+    if (e.timeStamp - sumAt > 220 || d * sum < 0) sum = 0; sumAt = e.timeStamp; sum += d; const w = Math.abs(e.wheelDeltaY || 0), notch = w && w % 120 === 0 && Math.abs(w - 3 * Math.abs(e.deltaY)) > 1 ? w / 120 : !w && Math.abs(d) >= 80 ? 1 : 0; // 한 칸의 deltaY는 화면 배율에 따라 달라지므로 wheelDelta로 셈
+    const n = notch ? Math.sign(d) * notch : Math.abs(sum) >= 90 ? Math.sign(d) : 0; if (n) { sum = 0; f.turn(n); } // 마우스는 한 칸에 한 장, 트랙패드는 모아서 한 장
+  }, {passive: false});
+  return f;
+};
+const logf = flips({el: book, air, count: () => pages.length, tex: p => both(p), show: p => show(p), after: () => drawLog(), shade: v => leafA.style.setProperty('--sh', v), locked: () => !!flight});
+addEventListener('resize', () => { ask(false); logf.finish(); land(); drawLog(); if (isUp('rulep')) { rulef.finish(); drawRings($('rings2')); drawRules(); layPencil(); } if (lift?.to) { cancelAnimationFrame(lift.raf); lift.tex = listPage(); hold(1); stick(); } });
+/* 지우기: 적힌 장을 오른쪽 아래 꼭짓점부터 왼쪽 위로 넘기듯 말아 뜯어 버림 */
+let flight = 0;
+const land = () => { if (flight) { cancelAnimationFrame(flight); flight = 0; hideAir(); } };
+const tearOff = () => {
+  const up = logf.lifted(); logf.finish(); const page = logf.page, w = book.offsetWidth, h = book.offsetHeight - 8, sets = calm() ? [] : [page, ...pages.map((_, i) => i).filter(i => i !== page).sort((a, b) => (a < page) - (b < page) || Math.abs(a - page) - Math.abs(b - page)).slice(0, 2)].map((p, i) => { fine = i ? 1.5 : 2; return slant(paint(p), w, h); }).reverse(); fine = 2;
+  S.log = []; S.first = 1; logf.to(0); save(); drawLog(); torn(Math.max(1, sets.length)); if (!sets.length) return;
+  const t0 = performance.now(), GAP = 45, first = away(w, h, book.offsetLeft, up), rest = away(w, h, book.offsetLeft, 0);
+  const step = now => {
+    const [c, b] = clearAir(); c.translate(b.left, b.top + 8); const live = sets.map((x, i) => { const n = sets.length - 1 - i, way = n ? rest : first; return [x, Math.max(0, now - t0 - n * GAP) / way.ms, way]; }).filter(q => q[1] < 1);
+    if (!live.length) { flight = 0; sheet.width = sheet.height = 0; return hideAir(); }
+    for (const [x, u, way] of live) stay(c, x, w, h, way.at(u)[0]); coil(c, w); for (const [x, u, way] of live) curlUp(c, x, w, h, ...way.at(u)); // 아직 붙은 부분은 스프링 뒤, 뜯긴 부분은 앞
+    flight = requestAnimationFrame(step);
+  };
+  flight = requestAnimationFrame(step);
+};
+const drawOpt = () => { $('snd').setAttribute('aria-pressed', S.snd); $('shk').setAttribute('aria-pressed', S.shk); };
+const showLog = on => { ask(false); if (on) showRules(false); $('logp').classList.toggle('up', on); $('logb').setAttribute('aria-pressed', on); logf.finish(); land(); if (on) { pages = paging(); logf.to(Infinity); } drawLog(); };
+const setup = on => {
+  if (!sim) return; if (on) KINDS.forEach(buildBin); open = on; letGo(); showLog(false); showRules(false);
+  $('app').classList.toggle('setup', on); $('app').classList.remove('toast', 'bare'); $('pick').setAttribute('aria-expanded', on);
+  if (on && !running && sim.dice.some(d => d.body.translation().z > d.r + 0.2)) settle(); // 처음 자세로 떠 있던 주사위는 바닥에 내려놓음
+  wake();
+};
+$('pick').onclick = () => { audio(); setup(!open); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && open) { if ($('app').classList.contains('editing')) closeEdit(); else if (penning) setPen(false); else setup(false); } });
+$('snd').onclick = () => { S.snd = !S.snd; save(); drawOpt(); audio(); };
+$('shk').onclick = () => { if (!S.shk) { shake = true; shakeOnNow(); } else { S.shk = shake = false; save(); drawOpt(); hint(); } };
+$('logb').onclick = () => showLog(!isUp('logp'));
+/* 규칙 목록과 규칙 적는 화면 */
+let editing = -1;
+const showRules = on => { if (!on) setPen(false); if (on) { showLog(false); if ($('card').hidden) { rulef.finish(); drawRules(S.rule); } drawRings($('rings2')); layPencil(); } $('rulep').classList.toggle('up', on); $('ruleb').setAttribute('aria-pressed', on); mode(); };
+const mode = () => { // 적던 규칙이 있으면 메뉴를 닫았다 다시 열어도 이어서 적음
+  const on = isUp('rulep') && !$('card').hidden, was = $('app').classList.contains('editing'); askCut(false); $('app').classList.toggle('editing', on); $('app').classList.toggle('noting', on && lift?.to !== 0); // noting: 버튼과 포스트잇이 나와 있는 동안. 종이를 내리기 시작하면 먼저 나감
+  $('pen').classList.toggle('off', !isUp('rulep') || $('app').classList.contains('noting'));
+  if (was && !on) { document.activeElement?.blur?.(); setTimeout(fit, 350); }
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+let leaves = [], sheets = []; // leaves: 장마다 규칙을 담은 곳, sheets: 장마다 동그라미를 뺀 그림
+const more = el('button'); more.id = 'more'; more.setAttribute('aria-label', '새 규칙');
+const drawRules = at => { // at: 펼쳐 보일 규칙의 번호. 없으면 보던 장
+  const rows = [-1, ...S.rules.keys()].map(i => {
+    const r = S.rules[i] || BASE, row = el('div', 'row'), use = el('button', 'use'), name = el('strong', '', r.name);
+    name.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 66 36" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M14 6C30-1 58 2 61 15 64 29 38 34 21 32 5 30-1 21 4 13 8 6 22 2 40 3"/></svg>'); // 고른 규칙에 치는 동그라미
+    use.setAttribute('role', 'radio'); use.setAttribute('aria-checked', S.rule === i); use.append(name, el('small', '', r.text.trim())); if (readRules(r.text).some(l => l.why)) use.append(el('small', 'err', '잘못 적은 줄이 있습니다'));
+    use.onclick = () => { if (S.rule === i) return; S.rule = i; save(); for (const e of $('rules').querySelectorAll('.use')) e.setAttribute('aria-checked', e === use); sheets = []; circled(); showLeaf(rulef.page, true); };
+    row.append(use); row.rule = i; return row;
+  });
+  const all = el('div', 'leaf'); all.append(...rows); $('rules').replaceChildren(all); const room = $('list').clientHeight - 54, top = rows.map(e => e.offsetTop - 30), end = rows.map(e => e.offsetTop - 30 + e.offsetHeight); // 한 장에 들어가는 만큼 담고 다음 장으로
+  leaves = []; let from = 0; const where = rows.map((e, i) => { if (!i || end[i] - from > room) { from = top[i]; leaves.push(el('div', 'leaf')); } return leaves.length - 1; });
+  rows.forEach((e, i) => leaves[where[i]].append(e)); $('rules').replaceChildren(...leaves);
+  if (S.rules.length < 30) { const at = 30 + end[end.length - 1] - from + 22; more.style.marginTop = Math.min(0, $('list').clientHeight - 34 - at) - 11 + 'px'; leaves[leaves.length - 1].append(more); } // 새 규칙 자리: 마지막 규칙에서 한 칸 아래. 꽉 찼으면 바로 아래
+  sheets = []; rulef.to(at === undefined ? rulef.page : where[at + 1]); showLeaf(rulef.page);
+};
+const openEdit = i => {
+  rulef.finish(); if (ringing) showLeaf(rulef.page); editing = i; const r = S.rules[i]; $('rname').value = r ? r.name : ''; $('rtext').value = r ? r.text : '';
+  $('cut').style.visibility = r ? '' : 'hidden'; const tex = listPage(); $('card').hidden = false; $('tried').replaceChildren(); $('list').classList.add('away'); mode();
+  $('card').scrollTop = $('help').scrollTop = 0; $('rtext').setSelectionRange(1e4, 1e4); tryRule(); raise(tex, 0, 1); setPen(false);
+};
+const closeEdit = () => { if ($('card').hidden || lift?.to === 0) return; document.activeElement?.blur?.(); askCut(false); raise(listPage(), 1, 0, () => { $('card').hidden = true; $('list').classList.remove('away'); mode(); }); mode(); };
+/* 규칙 목록은 그림으로 보여 줌. 쉬고 있을 때와 들어 올릴 때 같은 그림을 써서 글이 변하지 않음 */
+const rp = $('rulep'), air2 = $('air2'); let lift = null;
+const inkText = (list, c, ox, oy, tone) => { // 화면에 놓인 자리 그대로 글자를 그림
+  const walk = document.createTreeWalker(list, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n; n = walk.nextNode();) {
+    const p = n.parentElement, st = getComputedStyle(p); if (p.offsetParent === null) continue;
+    c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; c.fillStyle = tone ? st.color : st.getPropertyValue('--c'); const m = c.measureText('가'); let line = '', x = 0, y = -1e4, tall = 0;
+    const put = () => { if (!line.trim()) return; const u = y - oy + (tall + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2; c.fillText(line, x - ox, u); };
+    let at = 0; for (const ch of n.data) { range.setStart(n, at); range.setEnd(n, at += ch.length); const q = range.getClientRects()[0]; if (!q || ch === '\n') continue; if (Math.abs(q.top - y) > 3) { put(); line = ''; x = q.left; y = q.top; tall = q.height; } line += ch; } put();
+  }
+};
+let ringing = 0;
+const inkLeaf = p => { // 한 장의 글자와 장 번호를 놓인 자리대로 그림
+  if (sheets[p]) return sheets[p]; const list = $('list'), w = list.clientWidth, h = list.clientHeight, k = dpr(), a = document.createElement('canvas'), c = a.getContext('2d'), b = list.getBoundingClientRect();
+  a.width = Math.round(w * k); a.height = Math.round(h * k); c.setTransform(k, 0, 0, k, 0, 0); if (leaves[p]) { inkText(leaves[p], c, b.left, b.top);
+    c.fillStyle = '#8b8472'; c.textAlign = 'right'; c.font = '900 14px Nunito,Arial'; c.fillText(`${p + 1} / ${leaves.length}`, 32 + 22 * Math.floor((w - 46) / 22), h - 17); }
+  return sheets[p] = a;
+};
+const ringOn = (p, c, u) => { // 고른 규칙의 동그라미를 u만큼 그음
+  const list = $('list'), ring = leaves[p]?.querySelector('[aria-checked=true] svg'), q = ring?.getBoundingClientRect(); if (!q?.width) return false; const b = list.getBoundingClientRect(), k = dpr();
+  const path = ring.firstElementChild, long = path.getTotalLength(), dot = i => { const d = path.getPointAtLength(long * i / 72); return [q.left - b.left + d.x * q.width / 66, q.top - b.top + d.y * q.height / 36]; };
+  c.setTransform(k, 0, 0, k, 0, 0); c.strokeStyle = '#2c3c70'; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(...dot(0)); const e = u * 72; for (let i = 1; i <= e; i++) c.lineTo(...dot(i)); if (e % 1) c.lineTo(...dot(e)); c.stroke(); return true;
+};
+let penning = false, pin = 0, pinning = 0; // penning: 연필을 든 동안, pin: 플래그가 들어온 정도
+const FLAG = {edit: new Path2D('M5 19l1-4.500L16.500 4 20 7.500 9.500 18zM14 6.500l3.500 3.500'), add: new Path2D('M12 5v14M5 12h14')};
+const TAB = 44; // 종이 왼쪽 바깥에 그리는 폭
+const flagsOn = (p, c, ox = 0, oy = 0) => { // 고칠 수 있는 규칙과 빈 자리 옆, 종이 왼쪽 끝에 조금 튀어나오게 플래그를 붙임. 종이에 그리므로 넘길 때 함께 넘어감
+  if (!pin || !leaves[p]) return; const b = $('list').getBoundingClientRect(), k = dpr(); let n = 0;
+  for (const e of leaves[p].children) {
+    const add = e === more; if (!add && e.rule < 0) continue; const t = Math.min(1, Math.max(0, pin * 1.5 - 0.1 * Math.min(5, n))), y = e.getBoundingClientRect().top - b.top + (add ? 11 : 0) + 11, x = -60 * (1 - t) ** 3; n++; c.globalAlpha = Math.min(1, t * 2.5);
+    c.setTransform(k, 0, 0, k, Math.round(ox * k), Math.round(oy * k)); c.translate(x, y); c.rotate([-0.02, 0.015, -0.008, 0.022][n % 4]); const g = c.createLinearGradient(-7, 0, 29, 0), [lo, hi] = add ? ['#9fd3e6', '#c6e8f2'] : ['#f6da5e', '#fbea98'];
+    g.addColorStop(0, hi); g.addColorStop(0.25, lo); g.addColorStop(0.7, lo); g.addColorStop(1, hi); c.beginPath(); c.moveTo(-7, -10.5); c.lineTo(20, -10.5); c.lineTo(29, 0); c.lineTo(20, 10.5); c.lineTo(-7, 10.5); c.closePath();
+    c.save(); c.shadowColor = 'rgba(40,25,0,.4)'; c.shadowBlur = 2.5 * k; c.shadowOffsetY = 1.4 * k; c.fillStyle = g; c.fill(); c.restore();
+    c.translate(2, -8); c.scale(0.667, 0.667); c.strokeStyle = '#2c3c70'; c.lineWidth = 2.5; c.lineCap = c.lineJoin = 'round'; c.stroke(add ? FLAG.add : FLAG.edit); c.globalAlpha = 1;
+  }
+};
+const tabOf = (p, a = document.createElement('canvas')) => { const k = dpr(); a.width = Math.round(TAB * k); a.height = Math.round((rp.offsetHeight - 8) * k); flagsOn(p, a.getContext('2d'), TAB, 24); return a; }; // 종이 밖으로 나온 부분만
+const setPen = on => {
+  if (on === penning || on && lift) return; penning = on; rp.classList.toggle('penning', on); $('pen').setAttribute('aria-pressed', on); $('tip').classList.toggle('up', on); $('pencil').classList.toggle('on', on); if (on) laid();
+  cancelAnimationFrame(pinning); const from = pin, to = +on, ms = calm() ? 0 : on ? 420 : 170, t0 = performance.now(), step = now => { const u = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1; pin = from + (to - from) * u; if (!ringing) showLeaf(shownLeaf); pinning = u < 1 ? requestAnimationFrame(step) : 0; }; step(t0);
+};
+const layPencil = () => { // 장 번호의 왼쪽 위 모서리에서 한 칸 반(33px) 떨어진 곳
+  const x = rp.offsetLeft + 32 + 22 * Math.floor((rp.offsetWidth - 46) / 22) - 30 - 23, y = rp.offsetTop + rp.offsetHeight - 27 - 23, e = $('pencil').style;
+  e.left = x + 'px'; e.top = y + 'px';
+  const low = Math.max(60, innerHeight - y), R = 2.5 * low, up = 25 * Math.PI / 180; // 내려앉는 방향은 수평에서 25° 아래. turn: 심 끝이 화면 아래나 오른쪽으로 사라질 때까지 도는 각도
+  e.setProperty('--px', R * Math.sin(up) + 'px'); e.setProperty('--py', R * Math.cos(up) + 'px'); const side = (innerWidth + 30 - x) / R - Math.sin(up), deg = 180 / Math.PI;
+  e.setProperty('--turn', 115 - Math.max(Math.asin(Math.cos(up) - (low + 30) / R), side < 1 ? Math.acos(Math.max(-1, side)) : 0) * deg + 'deg');
+};
+let shownLeaf = 0;
+const showLeaf = (p, draw) => { // 그 장을 보임. draw면 동그라미를 펜으로 긋듯이 그림
+  cancelAnimationFrame(ringing); ringing = 0; shownLeaf = p; leaves.forEach((e, i) => e.classList.toggle('on', i === p)); const a = $('inkl'), ink = inkLeaf(p), k = dpr(), c = a.getContext('2d');
+  if (a.width !== ink.width || a.height !== ink.height) { a.width = ink.width; a.height = ink.height; a.style.width = a.width / k + 'px'; a.style.height = a.height / k + 'px'; }
+  const put = u => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, a.width, a.height); c.drawImage(ink, 0, 0); const own = ringOn(p, c, u); flagsOn(p, c); const b = $('tabs'), k = dpr(); if (!(b.hidden = !pin || $('list').classList.contains('away'))) { tabOf(p, b); b.style.width = b.width / k + 'px'; b.style.height = b.height / k + 'px'; } return own; };
+  if (!draw || calm()) return put(1);
+  const t0 = performance.now(), step = now => { const u = Math.min(1, Math.max(0, (now - t0) / 380)); put(1 - (1 - u) ** 1.7); ringing = u < 1 ? requestAnimationFrame(step) : 0; }; if (put(0.01)) ringing = requestAnimationFrame(step);
+};
+const listPage = (p = rulef.page) => { // 넘기거나 들어 올릴 종이. 화면에 보이던 그림을 그대로 옮겨 글자가 달라지지 않음
+  const w = rp.offsetWidth, h = rp.offsetHeight - 8, k = dpr(), face = document.createElement('canvas'), c = face.getContext('2d'), page = document.createElement('canvas'), ink = inkLeaf(p), d = page.getContext('2d');
+  page.width = ink.width; page.height = ink.height; d.drawImage(ink, 0, 0); ringOn(p, d, 1); flagsOn(p, d);
+  face.width = Math.round(w * k); face.height = Math.round(h * k); c.setTransform(k, 0, 0, k, 0, 0);
+  c.beginPath(); c.moveTo(4, 0); c.arcTo(w, 0, w, h, 4); c.arcTo(w, h, 0, h, 7); c.arcTo(0, h, 0, 0, 7); c.arcTo(0, 0, w, 0, 4); c.closePath(); c.clip(); c.fillStyle = '#fbfaf3'; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(120,150,190,.24)'; for (let y = 10; y < h; y += 22) c.fillRect(0, y, w, 1); for (let x = 10; x < w; x += 22) c.fillRect(x, 0, 1, h);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(page, 0, Math.round(24 * k)); const pair = sides(face, w), x = pair.rear.getContext('2d'); // 모눈은 뒷면에도 인쇄되어 있음
+  x.setTransform(k, 0, 0, -k, 0, pair.rear.height); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(110,135,170,.3)'; for (let y = 10; y < h; y += 22) x.fillRect(0, y, w, 1.2); for (let q = 10; q < w; q += 22) x.fillRect(q, 0, 1.2, h);
+  if (pin) { pair.face.tab = tabOf(p); pair.rear.tab = tint(pair.face.tab, '#e6d9a4', 'y'); } return pair;
+};
+const rulef = flips({el: rp, air: air2, count: () => leaves.length, tex: p => listPage(p), show: p => showLeaf(p), start: () => $('pencil').classList.add('dodge'), after: () => $('pencil').classList.remove('dodge'), shade: v => rp.querySelector('.grid').style.setProperty('--sh', v), locked: () => !$('card').hidden || !!lift});
+rp.addEventListener('click', e => { // 연필을 들었을 때: 규칙이면 수정, 빈 자리면 추가, 그 밖은 취소
+  if (!penning || !$('card').hidden || lift || performance.now() - (rulef.slid || -1e9) < 80) return; e.stopPropagation();
+  const all = [...leaves[rulef.page].children], hit = all.find(q => q.contains(e.target)) || all.find(q => { const b = q.getBoundingClientRect(); return e.detail && e.clientY >= b.top && e.clientY < b.bottom; });
+  if (hit === more) openEdit(-1); else if (hit?.rule >= 0) openEdit(hit.rule); else setPen(false);
+}, true);
+const cardPage = () => { // 적던 종이를 찢긴 모습의 그림으로 옮김
+  const w = rp.offsetWidth, h = rp.offsetHeight - 8, k = Math.min(2, dpr()), face = document.createElement('canvas'), c = face.getContext('2d'), o = rp.querySelector('.grid').getBoundingClientRect(), at = q => { const b = $(q).getBoundingClientRect(); return [b.left - o.left, b.top - o.top, b.width, b.height]; };
+  face.width = Math.round(w * k); face.height = Math.round(h * k); c.setTransform(k, 0, 0, k, 0, 0);
+  c.fillStyle = '#fbfaf3'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(120,150,190,.15)'; for (let y = 10; y < h; y += 22) c.fillRect(0, y, w, 1); for (let x = 10; x < w; x += 22) c.fillRect(x, 0, 1, h);
+  c.fillStyle = '#2c3c70'; const font = getComputedStyle($('rname')).fontFamily, [x, y, a, b] = at('rname'); c.textAlign = 'center'; c.font = `700 17px ${font}`; c.fillText($('rname').value, x + a / 2, y + b / 2 + 6); c.fillRect(x, y + b - 1.6, a, 1.6);
+  const [tx, ty, tw] = at('rtext'); c.textAlign = 'left'; c.font = `400 16px ${font}`; c.fillStyle = '#2a201d'; let row = 0;
+  for (const line of $('rtext').value.split('\n')) { let l = ''; for (const v of line.split(/(?<= )/)) { if (l && c.measureText((l + v).trimEnd()).width > tw - 12) { c.fillText(l, tx + 6, ty + 18.5 + 22 * row++); l = ''; } l += v; } c.fillText(l, tx + 6, ty + 18.5 + 22 * row++); }
+  const [dx, dy, dw] = at('try'); c.strokeStyle = 'rgba(44,60,112,.45)'; c.lineWidth = 1.4; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(dx, dy + 0.7); c.lineTo(dx + dw, dy + 0.7); c.stroke(); c.setLineDash([]);
+  c.save(); inkText($('from'), c, o.left, o.top, true); for (const e of $('tried').querySelectorAll('.sum')) inkText(e, c, o.left, o.top, true); c.restore();
+  c.strokeStyle = c.fillStyle = '#2c3c70'; c.lineCap = c.lineJoin = 'round';
+  for (const e of $('tried').querySelectorAll('svg')) {
+    const b = e.getBoundingClientRect(), g = e.querySelector('g'), [, up, turn] = g.getAttribute('transform').match(/translate\(0 ([-\d.]+)\) rotate\(([-\d.]+)/), n = g.querySelector('text');
+    c.save(); c.translate(b.left - o.left, b.top - o.top); c.scale(b.width / 40, b.width / 40); c.lineWidth = 2.4; const u = e.querySelector('path'); if (u) c.stroke(new Path2D(u.getAttribute('d')));
+    c.translate(20, 20 + +up); c.rotate(turn * Math.PI / 180); c.translate(-20, -20); c.lineWidth = 2.3; c.stroke(new Path2D('M' + g.querySelector('polygon').getAttribute('points') + 'Z'));
+    const f = +n.getAttribute('font-size'); c.textAlign = 'center'; c.font = `900 ${f}px Nunito,Arial`; c.fillText(n.textContent, 20, +n.getAttribute('y') + 0.35 * f); c.restore();
+  }
+  return slant(face, w, h);
+};
+let shred = null; // 찢겨 날아가는 규칙 종이
+const tearRule = () => { // 적던 종이를 뜯어 날려 보내고, 들고 있던 목록을 덮음
+  const tex = calm() ? null : cardPage(); S.rules.splice(editing, 1); if (S.rule === editing) S.rule = -1; else if (S.rule > editing) S.rule--; save(); drawRules();
+  document.activeElement?.blur?.(); const page = listPage(), done = () => { shred = null; sheet.width = sheet.height = 0; $('app').classList.remove('tearing'); $('card').hidden = true; $('card').style.visibility = ''; $('list').classList.remove('away'); mode(); };
+  $('card').style.visibility = 'hidden'; if (!tex) { raise(page, 1, 0, done); return mode(); }
+  cancelAnimationFrame(lift.raf); lift.to = 0; $('app').classList.add('tearing'); mode(); torn(); const t0 = performance.now(); shred = {tex, t0, way: away(rp.offsetWidth, rp.offsetHeight - 8, rp.offsetLeft, 0)};
+  const step = now => { hold(1); if (now - t0 < 230) lift.raf = requestAnimationFrame(step); else raise(page, 1, 0, done); }; step(t0);
+};
+/* 종이 들기: 앞 종이를 넘겨 올려, 손에 든 것처럼 화면 위쪽에 둔 채 뒷장을 봄. t는 0(덮임)에서 1(들고 있음) */
+const hold = t => {
+  const k = dpr(), W = innerWidth, H = innerHeight, x = rp.offsetLeft, y = rp.offsetTop, w = rp.offsetWidth, h = rp.offsetHeight - 8, c = air2.getContext('2d');
+  air2.hidden = false; if (air2.width !== Math.round(W * k) || air2.height !== Math.round(H * k)) { air2.width = Math.round(W * k); air2.height = Math.round(H * k); }
+  const top = Math.max(6, y - 72); $('acts').style.top = top + 'px'; $('acts').style.setProperty('--top', top + 'px'); $('acts').classList.toggle('low', top < 72);
+  Object.assign(air2.style, {left: -x + 'px', top: -y + 'px', width: air2.width / k + 'px', height: air2.height / k + 'px'}); lift.t = t;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, air2.width, air2.height); c.setTransform(k, 0, 0, k, Math.round(x * k), Math.round((y + 8) * k)); // 화소에 맞춰야 글자가 흐려지지 않음
+  const u = shred ? Math.max(0, performance.now() - shred.t0) / shred.way.ms : 1; if (u < 1) stay(c, shred.tex, w, h, shred.way.at(u)[0]);
+  bend(c, lift.tex, 'y', w, h, 0, u => Math.PI * (0.54 + 0.34 * u) * sm(t * (1 + LAG) - LAG * (1 - u)));
+  if (u < 1) curlUp(c, shred.tex, w, h, ...shred.way.at(u));
+};
+const raise = (tex, from, to, done) => {
+  if (lift) { cancelAnimationFrame(lift.raf); from = lift.t; } lift = {tex, to, t: from}; $('app').classList.remove('ready'); if (!calm()) flipped();
+  const ms = calm() ? 0 : to ? 560 : 420, t0 = performance.now(), end = () => { if (to) return; lift = null; air2.hidden = true; air2.width = air2.height = 0; done(); };
+  const step = now => { const u = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1; hold(from + (to - from) * sm(u)); if (to && u >= 0.28) $('app').classList.add('ready'); /* 종이가 올라가는 도중에 그 밑으로 포스트잇이 들어옴 */ if (u < 1) lift.raf = requestAnimationFrame(step); else end(); }; step(t0);
+};
+/* 적는 동안 화면을 밀면 들고 있던 종이가 손가락을 따라 내려옴. 덮으면 저장, 덜 내리면 다시 들림 */
+let lower = null, free = false, blank = false; // free: 이번 손짓은 글자 고르기에 맡김, blank: 빈 자리를 누름
+const lowerAt = (x, y, e) => { if (lift?.to !== 1 || lift.t < 1 || !e.target.closest?.('#app') || e.target.closest('.postit')) return; lower = {x, y, last: y, at: e.timeStamp, v: 0, on: false}; };
+const lowerTo = (x, y, e) => { // 종이를 내리는 중이면 true
+  const q = lower; if (!q) return false; const dx = x - q.x, dy = y - q.y, dt = e.timeStamp - q.at;
+  if (!q.on) { if (Math.hypot(dx, dy) < 8) return false; if (Math.abs(dx) > Math.abs(dy) || e.timeStamp - q.at > 350) { lower = null; free = !!e.target.closest?.('input,textarea'); return false; }
+    const c = $('card'); if (e.target.closest?.('#card') && c.scrollHeight > c.clientHeight + 1 && (dy < 0 || c.scrollTop > 0)) q.from = c.scrollTop; q.on = true; askCut(false); if (lift?.to === 1) lift.tex = listPage(); } // 옆으로 밀거나 오래 눌렀다 미는 것은 글자를 고르는 동작
+  if (q.from !== undefined) { $('card').scrollTop = q.from - dy; return true; }
+  if (dt > 0) { q.v = 0.6 * (y - q.last) / dt + 0.4 * q.v; q.last = y; q.at = e.timeStamp; } if (lift?.to === 1) { cancelAnimationFrame(lift.raf); hold(1 - Math.min(1, Math.max(0, dy) / (rp.offsetHeight * 1.1))); } return true;
+};
+const lowerEnd = (e, ok) => {
+  const q = lower; lower = null; if (!q?.on || lift?.to !== 1) return false; if (q.from !== undefined) return true; const v = e.timeStamp - q.at > 90 ? 0 : q.v, down = 1 - lift.t;
+  if (ok && down > 0.04 && (v > 0.45 || down > 0.33 && v > -0.2)) { const none = !$('rtext').value.trim(); if (none && editing < 0 && !$('rname').value.trim()) closeEdit(); else { const b = $('keep'); b.click(); if (lift?.to !== 1) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 900); } } if (lift?.to !== 1) return true; } // 아무것도 적지 않은 새 규칙은 그냥 덮음
+  let last = performance.now(); const up = now => { const t = Math.min(1, lift.t + Math.min(50, Math.max(0, now - last)) / 380); last = now; hold(t); if (t < 1) lift.raf = requestAnimationFrame(up); }; lift.raf = requestAnimationFrame(up); return true;
+};
+const writing = () => $('app').classList.contains('editing'), one = e => e.touches.length === 1 && e.touches[0];
+let helpY = 0;
+addEventListener('touchstart', e => {
+  free = blank = false; const t = one(e); if (!writing()) return; if (!t) { if (lower) lowerEnd(e, false); if (e.cancelable) e.preventDefault(); return; } helpY = t.clientY; lowerAt(t.clientX, t.clientY, e);
+  if (e.cancelable && !e.target.closest?.('input,textarea,button,.postit')) { e.preventDefault(); blank = true; } // 빈 자리에서 시작한 손짓은 처음부터 브라우저에 넘기지 않음
+}, {passive: false});
+addEventListener('touchmove', e => {
+  if (!writing()) return; const t = one(e), moved = t && lowerTo(t.clientX, t.clientY, e), h = $('help'); let own = free;
+  if (t && !moved && e.target.closest?.('#help')) own = t.clientY > helpY ? h.scrollTop > 0 : h.scrollTop + h.clientHeight < h.scrollHeight - 1; // 쓰는 법은 더 넘길 것이 있을 때만 스크롤
+  if (e.cancelable && !own) e.preventDefault();
+}, {passive: false}); // 화면이 통째로 밀리지 않게 함
+addEventListener('touchend', e => { if (lowerEnd(e, true)) { if (e.cancelable) e.preventDefault(); } else if (blank) document.activeElement?.blur?.(); blank = false; }, {passive: false}); addEventListener('touchcancel', e => lowerEnd(e, false));
+addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.button && writing() && !e.target.closest?.('input,textarea,button')) lowerAt(e.clientX, e.clientY, e); });
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && lower) lowerTo(e.clientX, e.clientY, e); }); addEventListener('pointerup', e => { if (e.pointerType === 'mouse') lowerEnd(e, true); });
+const tryRule = () => { // 적는 동안 마지막 굴림(없으면 보기 눈)으로 계산해 보여 줌
+  const t = $('rtext'), rules = readRules(t.value), last = S.log[S.log.length - 1]; t.rows = 2; while (t.rows < 6 && t.scrollHeight > t.clientHeight) t.rows++;
+  set('from', last ? '현재 굴림 결과' : '예시 결과'); const bad = rules.filter(r => r.why);
+  if (!bad.length || !$('tried').childElementCount) showScore($('tried'), score((last || [['D8', 7], ['D6', 5], ['D6', 2], ['D4', 3]]).map(d => d.slice(0, 2)), rules.length ? rules : null), 0, 29);
+  $('tried').classList.toggle('old', !!bad.length); // 틀린 동안에는 바로 전의 결과를 흐리게 남겨 둠
+  fault = bad.length ? `${rules.length > 1 ? bad[0].no + '번째 줄: ' : ''}${bad[0].why}${bad.length > 1 ? ` (외 ${bad.length - 1}줄)` : ''}` : ''; tell(); stick();
+};
+let fault = '';
+const tell = () => { // 틀렸으면 까닭을, 맞으면 커서가 있는 줄을 앱이 어떻게 읽었는지 알려 줌. 이미 대표 표현이면 비워 둠
+  if (fault) return warn(fault); const t = $('rtext'), no = t.value.slice(0, t.selectionStart).split('\n').length, r = readRules(t.value).find(q => q.no === no); warn(r && !r.why && !r.plain ? '→ ' + r.say : '', true);
+};
+const warn = (t, soft) => { const w = $('why'); if (w.textContent === t && w.classList.contains('soft') === !!soft) return; w.textContent = t; w.classList.toggle('soft', !!soft); for (let f = 13; w.style.fontSize = f + 'px', f > 9.5 && w.scrollWidth > w.clientWidth;) f -= 0.5; }; // 한 줄에 들어가도록 글자를 줄임
+const stick = () => { // 포스트잇은 굴림 결과 아래의 빈 자리에 붙임. 자리가 모자라면 결과를 조금 덮음
+  const b = $('try'), full = rp.offsetHeight, top = Math.min(32 + b.offsetTop + b.offsetHeight + 4 - $('card').scrollTop, full - 172); $('stick').style.top = top + 'px'; $('stick').classList.toggle('short', full - top - 9 < 222 && innerWidth < 920);
+};
+for (const id of ['kw', 'hp']) { const b = $(id), c = $(b.getAttribute('aria-controls')); b.onpointerdown = b.onmousedown = e => e.preventDefault(); b.onclick = () => b.setAttribute('aria-pressed', c.parentElement.classList.toggle('on')); } // 키워드와 쓰는 법은 따로 켜고 끔
+$('ruleb').onclick = () => showRules(!isUp('rulep'));
+$('back').onclick = closeEdit; $('rtext').oninput = tryRule; document.addEventListener('selectionchange', () => { if (document.activeElement === $('rtext')) tell(); });
+$('pen').onclick = () => setPen(!penning);
+$('rname').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) $('rtext').focus(); } };
+$('keep').onclick = () => {
+  const text = $('rtext').value.trim(), name = $('rname').value.trim(); if (!text) { warn('규칙을 적으십시오'); return; }
+  const at = editing < 0 ? S.rules.length : editing; S.rules[at] = {name: name || `규칙 ${at + 1}`, text}; if (editing < 0) S.rule = at; // 새로 적은 규칙은 바로 켬
+  save(); drawRules(at); closeEdit(); // 덮이는 종이가 곧 그 규칙이 적힌 장
+};
+$('cut').onclick = () => askCut(!isUp('cutok'));
+$('cutok').onclick = () => { if (lift?.to) tearRule(); };
+for (const k of ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', '모두', '나머지', '아닌 것', '높은', '낮은', '중', '이상', '이하', '합', '개수', '각각']) { // 키워드를 커서 자리에 넣음
+  const b = el('button', k[0] === 'D' ? 'die' : '', k); b.type = 'button'; b.onpointerdown = b.onmousedown = e => e.preventDefault(); // 자판이 닫히지 않게 함
+  b.onclick = () => {
+    const t = $('rtext'), post = t.value.slice(t.selectionEnd); let pre = t.value.slice(0, t.selectionStart);
+    pre += (/[^\s(]$/.test(pre) ? ' ' : '') + k + (/^\)/.test(post) || /^[^\S\n]+\S/.test(post) ? '' : ' '); if (pre.length + post.length > 1000) return; // 이어서 숫자를 치기 좋게 한 칸 띄움
+    t.value = pre + post; t.focus({preventScroll: true}); t.setSelectionRange(pre.length, pre.length); tryRule();
+  }; $('keys').append(b);
+}
+/* 지우기: 버블을 한 번 더 눌러야 지워짐. 다른 곳을 누르면 취소 */
+const ask = on => { if (on !== isUp('sure')) logf.grip(on); $('sure').classList.toggle('up', on); $('wipe').setAttribute('aria-expanded', on); };
+const askCut = on => { $('cutok').classList.toggle('up', on); $('cut').setAttribute('aria-expanded', on); };
+$('wipe').onclick = () => ask(!isUp('sure'));
+$('sure').onclick = () => { ask(false); tearOff(); };
+addEventListener('pointerdown', e => { if (penning && !e.target.closest('#rulep,#pen,#tip')) setPen(false); if (isUp('sure') && !e.target.closest('#sure,#wipe')) ask(false); if (isUp('cutok') && !e.target.closest('#cut,#cutok')) askCut(false); }, true);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+drawOpt(); drawLog();
+
+/* ---------- 시작 ---------- */
+try {
+  RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js')).default; await RAPIER.init();
+  await Promise.race([document.fonts.load('900 40px Nunito', '0123456789'), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+  sim = new DiceSim(TUNE); W = canvas.clientWidth / PX; H = canvas.clientHeight / PX; sim.setBox(W, H); fit(); deal(); warm();
+  const sizer = new ResizeObserver(fit); sizer.observe(canvas);
+} catch (e) { set('each', '물리 엔진을 불러오지 못했습니다. 페이지를 새로 고쳐 주십시오. (' + (e && e.message || e) + ')'); }
+</script>
+</body>
+</html>
