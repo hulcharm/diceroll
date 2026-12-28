@@ -13,7 +13,7 @@ export const state = {
   log: [],
   firstNumber: 1, // log[0]의 기록 번호
   rules: [ // 처음 여는 브라우저에 넣어 두는 본보기
-    {name: '아곤', text: 'D6, D8, D10, D12 2개 이상, D4 0~2개 사용\n판정 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개'},
+    {name: '아곤 대결', text: 'D6, D8, D10, D12 2개 이상, D4 0~2개 사용\n판정 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개'},
     {name: 'DnD 유리/불리', text: 'D20 2개 사용\n유리 = 높은 1개\n불리 = 낮은 1개'},
   ],
   selectedRule: -1, // -1이면 기본 규칙
