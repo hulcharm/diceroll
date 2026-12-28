@@ -4,6 +4,7 @@ import {state} from './state.js';
 import {prefersReducedMotion} from './util.js';
 
 let context = null, click = null, smoothPaper = null, roughPaper = null, diceOutput = null;
+const DICE_VOLUME = 0.5;
 const MAX_HITS = 7; // 한 번에 낼 수 있는 부딪히는 소리의 수
 
 const makeNoise = (seconds, shape) => {
@@ -23,7 +24,7 @@ const makePaperNoise = (holdTime, loudness) => {
 
 /* 부딪히는 소리에 방의 여운을 더하고, 한꺼번에 울려도 찢어지지 않게 누름 */
 const createDiceOutput = () => {
-  const {sampleRate} = context, output = context.createGain(), room = context.createConvolver(), limiter = context.createDynamicsCompressor();
+  const {sampleRate} = context, output = context.createGain(), room = context.createConvolver(), limiter = context.createDynamicsCompressor(), volume = context.createGain();
   const echo = context.createBuffer(2, Math.ceil(sampleRate * 0.32), sampleRate);
   for (const side of [0, 1]) echo.getChannelData(side).set(synthesizeEcho(sampleRate));
   room.normalize = false;
@@ -31,7 +32,8 @@ const createDiceOutput = () => {
   for (const [name, value] of Object.entries({threshold: -9, knee: 8, ratio: 8, attack: 0.001, release: 0.08})) limiter[name].value = value;
   output.connect(limiter);
   output.connect(room).connect(limiter);
-  limiter.connect(context.destination);
+  volume.gain.value = DICE_VOLUME;
+  limiter.connect(volume).connect(context.destination);
   return output;
 };
 const playHit = (hit, delay) => {
