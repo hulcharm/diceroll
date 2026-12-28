@@ -294,11 +294,15 @@ const placePencil = () => {
   // 심 끝이 화면 아래나 오른쪽으로 사라질 때까지 도는 각도
   const outBelow = Math.asin((pivotY - below - 30) / radius), outRight = Math.acos(clamp((innerWidth + 30 - x - pivotX) / radius, -1, 1));
   const turn = 115 - Math.max(outBelow, outRight) * 180 / Math.PI;
+  // 종이를 넘기는 동안에는 노트 바로 옆으로 비킴. 자리가 좁으면 심이 화면 끝에 걸치는 데까지만
+  const besideX = Math.min(book.offsetLeft + book.offsetWidth + 6, innerWidth - 26);
+  const step = 115 - Math.acos((besideX - x - pivotX) / radius) * 180 / Math.PI;
   const {style} = $('pencil');
   Object.assign(style, {left: `${x}px`, top: `${y}px`});
   style.setProperty('--pivot-x', `${pivotX}px`);
   style.setProperty('--pivot-y', `${pivotY}px`);
   style.setProperty('--turn', `${turn}deg`);
+  style.setProperty('--step', `${step}deg`);
 };
 $('pencil-badge').onclick = () => holdPencil(!holdingPencil);
 /* 연필을 들었을 때: 규칙이면 고치고, 빈 자리면 새로 적고, 그 밖은 취소 */

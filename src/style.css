@@ -323,6 +323,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   visibility: visible;
   transition: transform .56s cubic-bezier(.3, .45, .35, 1), visibility 0s;
 }
+#pencil.on.aside { --angle: var(--step); visibility: visible; transition: transform .24s cubic-bezier(.3, .5, .4, 1), visibility 0s; }
 #pencil svg { display: block; }
 
 /* ---------- 규칙 적는 화면 ---------- */
