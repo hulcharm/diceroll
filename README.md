@@ -528,6 +528,7 @@ npm run build
 | `js/flipbook.js` | 노트 넘기기 |
 | `js/paper.js` | 휘고 찢어지는 종이 그리기 |
 | `js/sound.js` | 효과음 |
+| `js/dice-sound.js` | 주사위가 부딪히는 소리의 합성 |
 | `js/state.js` | 설정과 기록 저장 |
 | `js/util.js` | 여러 곳에서 쓰는 도구 |
 
@@ -541,3 +542,10 @@ npm run build
 | [Rapier](https://rapier.rs) 0.14.0 | 물리 계산 | Apache 2.0, Dimforge |
 | [Nunito](https://github.com/googlefonts/nunito) | 숫자 글꼴 | SIL Open Font License 1.1, © The Nunito Project Authors |
 | [esbuild](https://esbuild.github.io) | `index.html` 만들기 | MIT, © Evan Wallace |
+
+### 효과음
+
+소리 파일은 쓰지 않고 모두 계산해서 만듭니다. 주사위가 부딪히는 소리는 다음 녹음(모두 CC0)의 크기와 음역을 재서 합성했습니다.
+
+- [Dice sounds (yatzy style)](https://freesound.org/people/2BACH/packs/11753/), 2BACH
+- [Dice Clacking Together and Rolling into a Soft Tray](https://freesound.org/people/WallyDM/sounds/815672/), WallyDM

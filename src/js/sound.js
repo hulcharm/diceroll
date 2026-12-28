@@ -1,8 +1,10 @@
-/* 효과음. 소리 파일 없이 잡음을 걸러 만듦 */
+/* 효과음. 소리 파일 없이 모두 계산해서 만듦 */
+import {synthesizeEcho, synthesizeHit} from './dice-sound.js';
 import {state} from './state.js';
 import {prefersReducedMotion} from './util.js';
 
-let context = null, click = null, smoothPaper = null, roughPaper = null, lastHit = 0;
+let context = null, click = null, smoothPaper = null, roughPaper = null, diceOutput = null;
+const MAX_HITS = 7; // 한 번에 낼 수 있는 부딪히는 소리의 수
 
 const makeNoise = (seconds, shape) => {
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
@@ -19,12 +21,36 @@ const makePaperNoise = (holdTime, loudness) => {
   });
 };
 
+/* 부딪히는 소리에 방의 여운을 더하고, 한꺼번에 울려도 찢어지지 않게 누름 */
+const createDiceOutput = () => {
+  const {sampleRate} = context, output = context.createGain(), room = context.createConvolver(), limiter = context.createDynamicsCompressor();
+  const echo = context.createBuffer(2, Math.ceil(sampleRate * 0.32), sampleRate);
+  for (const side of [0, 1]) echo.getChannelData(side).set(synthesizeEcho(sampleRate));
+  room.normalize = false;
+  room.buffer = echo;
+  for (const [name, value] of Object.entries({threshold: -9, knee: 8, ratio: 8, attack: 0.001, release: 0.08})) limiter[name].value = value;
+  output.connect(limiter);
+  output.connect(room).connect(limiter);
+  limiter.connect(context.destination);
+  return output;
+};
+const playHit = (hit, delay) => {
+  const samples = synthesizeHit(hit, context.sampleRate), buffer = context.createBuffer(1, samples.length, context.sampleRate);
+  buffer.getChannelData(0).set(samples);
+  const source = context.createBufferSource(), pan = context.createStereoPanner();
+  source.buffer = buffer;
+  pan.pan.value = hit.side * 0.45;
+  source.connect(pan).connect(diceOutput);
+  source.start(context.currentTime + delay);
+};
+
 /* 브라우저는 손가락이 닿은 뒤에만 소리를 내줌 */
 export const unlockSound = () => {
   if (!state.sound) return;
   try {
     if (!context) {
       context = new (window.AudioContext || window.webkitAudioContext)();
+      diceOutput = createDiceOutput();
       click = makeNoise(0.06, t => Math.exp(-t * 9));
       smoothPaper = makePaperNoise(() => 0.004 + Math.random() * 0.02, () => 0.35 + 0.65 * Math.random());
       roughPaper = makePaperNoise(() => 0.001 + Math.random() * 0.006, () => Math.random() ** 2.5);
@@ -67,12 +93,11 @@ const playPencil = (duration, loudness, delay = 0) =>
   playPaper(duration, loudness, 3400 + Math.random() * 600, 4600 + Math.random() * 800, {delay, sharpness: 1.6});
 
 export const sounds = {
-  diceHit(impacts, now) { // 가장 센 둘만, 세기에 비례하는 크기로
-    if (!impacts.length || !canPlay() || now - lastHit < 22) return;
-    lastHit = now;
-    for (const impact of impacts.sort((a, b) => b - a).slice(0, 2)) {
-      playClick(1500 + Math.random() * 1500, Math.min(0.9, (impact / 14) ** 1.3), {rate: 0.8 + Math.random() * 0.5, sharpness: 2.2});
-    }
+  /* 한 화면을 그리는 사이에 부딪힌 것들. 센 것부터, 부딪힌 때의 간격을 지켜 냄 */
+  diceHit(impacts) {
+    if (!impacts.length || !canPlay()) return;
+    const start = Math.min(...impacts.map(({time}) => time));
+    for (const hit of [...impacts].sort((a, b) => b.speed - a.speed).slice(0, MAX_HITS)) playHit(hit, hit.time - start);
   },
   diceStored() {
     playClick(1900, 0.34, {rate: 1.7});

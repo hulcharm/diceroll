@@ -13,6 +13,8 @@ const KICK = {speed: 1.5, speedRange: 25, lift: 0.8, liftRange: 8.2};
 const BLUR = {spin: 51.39 / TIME_SCALE, speed: 63.25 / TIME_SCALE, after: 0.0316 * TIME_SCALE};
 /* 굴림으로 인정하는 최소 회전(바퀴). 직전과 같은 값이 나올 확률이 우연의 1.05배를 넘지 않는 가장 낮은 값 */
 const MIN_TURNS = {D4: 2, D6: 1.75, D8: 1.5, D10: 1.25, D12: 1.5, D20: 1.75};
+const REAL_SPEED = 0.025 * TIME_SCALE; // 계산 속의 속도를 실물의 m/s로
+const QUIETEST_HIT = 0.55; // 이보다 약하게 부딪히면 소리를 내지 않음
 const FLAT = 0.9995;
 const MAX_SLIDES = 2;
 
@@ -30,7 +32,9 @@ export class DiceSim {
     this.dice = [];
     this.walls = [];
     this.moving = false;
-    this.impacts = []; // 이번에 부딪힌 세기들. 효과음에 씀
+    this.impacts = []; // 새로 부딪힌 일들. 효과음에 씀
+    this.touching = new Map(); // 맞닿은 쌍마다 누르는 힘
+    this.touchedBefore = new Map();
     this.world = new RAPIER.World({x: 0, y: 0, z: -9.81});
     this.world.timestep = STEP;
   }
@@ -192,6 +196,7 @@ export class DiceSim {
   step() {
     if (!this.moving) return false;
     this.world.step();
+    [this.touchedBefore, this.touching] = [this.touching, new Map()];
     this.elapsed += STEP;
     this.sinceRoll += STEP;
     let resting = 0, leaning = false;
@@ -219,7 +224,7 @@ export class DiceSim {
     const velocity = die.body.linvel(), spin = die.body.angvel(), {previousVelocity: previous} = die;
     if (previous) {
       const impact = Math.hypot(velocity.x - previous.x, velocity.y - previous.y, velocity.z - previous.z);
-      if (impact > 1.6) this.impacts.push(impact);
+      if (impact > 0.25) this.listen(die); // 가만히 놓여 있으면 중력만큼(0.16)만 변함
     }
     die.previousVelocity = {x: velocity.x, y: velocity.y, z: velocity.z};
     die.turns += Math.hypot(spin.x, spin.y) * STEP / (2 * Math.PI); // 윗면이 바뀌는 회전만 셈
@@ -230,6 +235,42 @@ export class DiceSim {
       die.relabel.multiply(symmetries[Math.floor(random() * symmetries.length)]).normalize();
       die.relabeled = true;
     }
+  }
+  /* 무엇과 어떻게 부딪혔는지 알아내 impacts에 넣음. 계산 결과를 읽기만 하므로 굴림에는 영향이 없음 */
+  listen(die) {
+    const {mass} = solidOf(die.kind);
+    this.world.contactPairsWith(die.collider, collider => {
+      const pair = [die.collider.handle, collider.handle].sort().join();
+      if (this.touching.has(pair)) return;
+      let force = 0;
+      const normal = vec();
+      this.world.contactPair(die.collider, collider, manifold => {
+        const {x, y, z} = manifold.normal();
+        for (let i = 0; i < manifold.numContacts(); i++) {
+          const push = manifold.contactImpulse(i);
+          force += push;
+          normal.add(vec(x * push, y * push, z * push));
+        }
+      });
+      if (force <= 0) return;
+      this.touching.set(pair, force);
+      const other = this.dice.find(another => another.collider.handle === collider.handle);
+      const otherMass = other ? solidOf(other.kind).mass : Infinity;
+      const change = force / mass * (1 + mass / otherMass), wasPressed = (this.touchedBefore.get(pair) || 0) > force * 0.45;
+      if (change < QUIETEST_HIT || wasPressed) return;
+
+      const {x, y, z} = die.previousVelocity, {x: ox, y: oy, z: oz} = other?.previousVelocity || ZERO, position = die.body.translation();
+      const velocity = vec(x - ox, y - oy, z - oz);
+      normal.normalize();
+      const isFloor = Math.abs(normal.z) > 0.7 && position.z < CEILING / 2;
+      this.impacts.push({
+        surface: other ? 'dice' : isFloor ? 'floor' : 'wall', kind: die.kind, other: other?.kind,
+        speed: change / (1 + BOUNCE) * REAL_SPEED,
+        slide: velocity.addScaledVector(normal, -velocity.dot(normal)).length() * REAL_SPEED,
+        side: clamp(position.x / (this.width / 2), -1, 1), // 왼쪽 -1, 오른쪽 1
+        time: this.elapsed / TIME_SCALE,
+      });
+    });
   }
   endSlide() {
     for (const die of this.dice) { this.setSlippery(die, false); die.stillFor = 0; }

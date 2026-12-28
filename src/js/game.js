@@ -69,7 +69,7 @@ const drawFrame = now => {
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed);
   updateView();
   moveFlights(elapsed);
-  sounds.diceHit(sim.impacts, now);
+  sounds.diceHit(sim.impacts);
   sim.impacts = [];
   render();
   if (stopped) {
@@ -184,7 +184,7 @@ const moveFlight = (flight, elapsed) => {
   if (toTable) {
     mesh.scale.setScalar(1);
     die.flying = false;
-    sim.impacts.push(5);
+    sim.impacts.push({surface: 'floor', kind, speed: 0.5, slide: 0, side: 0, time: 0});
     if (!die.hasRoom) settle();
   } else {
     scene.remove(mesh);
