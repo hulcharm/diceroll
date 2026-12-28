@@ -37,6 +37,7 @@ $('menu-toggle').onclick = () => {
   unlockSound();
   setMenuOpen(!view.open);
 };
+app.addEventListener('putaway', () => showBook(null));
 $('log-button').onclick = () => showBook(isUp('log-book') ? null : 'log');
 $('rules-button').onclick = () => showBook(isUp('rule-book') ? null : 'rules');
 $('sound-button').onclick = () => {

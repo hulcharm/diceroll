@@ -1,10 +1,15 @@
-/* 위로 넘기는 노트. 손가락, 휠, 화살표로 넘기고, 빠르게 넘기면 여러 장이 겹쳐 넘어감 */
+/* 위로 넘기는 노트. 손가락, 휠, 화살표로 넘기고, 빠르게 넘기면 여러 장이 겹쳐 넘어감.
+   마지막 장은 들렸다가 도로 내려오고, 첫 장에서 아래로 크게 밀면 노트를 집어넣음 */
 import {sounds} from './sound.js';
 import {drawLiftedCorner, drawTurningSheet, Overlay, paperSize} from './paper.js';
 import {clamp, gradient, prefersReducedMotion, smoothstep} from './util.js';
 
 export const LAG = 0.5; // 종이 끝이 먼저 말려 올라가고, 스프링 쪽이 뒤따르는 정도
-const TURN_TIME = 460, NUDGE_TIME = 700, CORNER_DROP_TIME = 200, NEXT_PAGE_DELAY = 75;
+const TURN_TIME = 460, NUDGE_TIME = 1000, CORNER_DROP_TIME = 200, NEXT_PAGE_DELAY = 75;
+const LAST_PAGE_NUDGE = 0.32, LAST_PAGE_LIMIT = 0.36; // 마지막 장이 들리는 정도: 휠로 밀 때, 손가락으로 끝까지 밀 때
+/* 집어넣기는 장을 넘길 때보다 크게 밀어야 함. distance는 노트 높이에 대한 비율, flick은 빠르게 밀었을 때의 거리(px)와 속도(px/ms).
+   첫 장까지 넘기던 손짓이 이어진 것으로 노트가 들어가지 않게, 넘긴 지 rest(ms)가 지나야 받아들임 */
+const PUT_AWAY = {distance: 0.42, flick: 170, speed: 0.7, pushes: 3, pushGap: 800, dip: 14, rest: 600};
 const ARROWS = {ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1};
 
 /* 0도(덮임)에서 270도(뒤로 넘어감)까지 돎 */
@@ -31,7 +36,8 @@ const createWheelCounter = () => {
 
 export class Flipbook {
   /* book: 노트, canvas: 움직이는 종이를 그릴 곳, countPages(), makeSheet(장): 넘길 종이, showPage(장): 밑에 깔 장 보이기,
-     onShade(0..1): 밑의 장을 어둡게, isLocked(): 넘기지 못하게, onStart(), onRest(), onTurn(): 넘기라고 했을 때 */
+     onShade(0..1): 밑의 장을 어둡게, isLocked(): 넘기지 못하게, onStart(), onRest(), onTurn(): 넘기라고 했을 때.
+     집어넣을 때는 book에서 putaway 이벤트를 보냄 */
   constructor(options) {
     Object.assign(this, {isLocked: () => false, onStart() {}, onRest() {}, onTurn() {}}, options);
     this.overlay = new Overlay(this.canvas, this.book);
@@ -42,6 +48,8 @@ export class Flipbook {
     this.request = 0;
     this.drag = null;
     this.draggedAt = -Infinity;
+    this.turnedAt = -Infinity;
+    this.pushes = {count: 0, time: -Infinity}; // 첫 장에서 휠이나 자판으로 아래로 민 횟수
     this.listen();
   }
 
@@ -56,12 +64,31 @@ export class Flipbook {
     const target = clamp(this.target + pages, 0, this.lastPage);
     if (target !== this.target) {
       this.target = target;
+      this.turnedAt = performance.now();
       this.run();
-    } else if (pages > 0 && !this.leaves.length && !prefersReducedMotion()) { // 마지막 장은 살짝 들렸다 내려옴
+    } else if (pages < 0) this.pushDown();
+    else if (!this.leaves.length && !prefersReducedMotion()) { // 마지막 장은 살짝 들렸다 내려옴
       this.leaves.push({...this.leaf(this.page, 0), isLast: true, nudge: true});
       this.run();
     }
   }
+  /* 첫 장에서 휠이나 자판으로 아래로 밀 때마다 노트가 조금 내려갔다 돌아오고, 거듭 밀면 집어넣음 */
+  pushDown() {
+    const now = performance.now(), {pushes} = this;
+    if (now - this.turnedAt < PUT_AWAY.rest) {
+      this.turnedAt = now;
+      return;
+    }
+    pushes.count = now - pushes.time < PUT_AWAY.pushGap ? pushes.count + 1 : 1;
+    pushes.time = now;
+    if (pushes.count >= PUT_AWAY.pushes) {
+      pushes.count = 0;
+      this.putAway();
+    } else if (!prefersReducedMotion()) {
+      this.book.animate([{}, {transform: `translateY(${PUT_AWAY.dip * pushes.count}px)`, easing: 'ease-in-out'}, {}], {duration: 280, easing: 'ease-out'});
+    }
+  }
+  putAway() { this.book.dispatchEvent(new Event('putaway', {bubbles: true})); }
   /* 움직이던 종이를 바로 제자리에 둠 */
   finish() {
     this.drag = null;
@@ -125,7 +152,7 @@ export class Flipbook {
       return true;
     }
     if (leaf.held) return true;
-    const goal = leaf.nudge ? 0.13 : !leaf.under && leaf.page < this.page ? 1 : 0;
+    const goal = leaf.nudge ? LAST_PAGE_NUDGE : !leaf.under && leaf.page < this.page ? 1 : 0;
     const time = leaf.under ? CORNER_DROP_TIME : leaf.isLast ? NUDGE_TIME : TURN_TIME;
     const direction = Math.sign(goal - leaf.turned);
     leaf.turned += direction * elapsed / time;
@@ -223,27 +250,54 @@ export class Flipbook {
       drag.y = event.clientY;
       drag.time = event.timeStamp;
     }
+    if (drag.pullsBook) return this.moveBook(moved);
     if (!drag.leaf) {
       if (Math.abs(moved) < 7) return;
       drag.direction = moved < 0 ? 1 : -1;
       const forward = drag.direction > 0;
-      if (!forward && !this.page) return;
+      try { this.book.setPointerCapture(event.pointerId); } catch { /* 이미 뗀 손가락 */ }
+      if (!forward && !this.page) {
+        drag.pullsBook = true;
+        drag.canPutAway = performance.now() - this.turnedAt > PUT_AWAY.rest;
+        this.onTurn();
+        this.onStart();
+        return this.moveBook(moved);
+      }
       drag.leaf = {
         ...this.leaf(forward ? this.page : this.page - 1, forward ? 0 : 1),
         held: true, isLast: forward && this.page === this.lastPage,
       };
       this.leaves = [drag.leaf];
-      try { this.book.setPointerCapture(event.pointerId); } catch { /* 이미 뗀 손가락 */ }
     }
     const distance = Math.max(0, -moved * drag.direction), turned = Math.min(1, distance / (this.book.offsetHeight * 0.9));
-    if (drag.leaf.isLast) drag.leaf.turned = 0.2 * (1 - Math.exp(-distance / 140));
+    if (drag.leaf.isLast) drag.leaf.turned = LAST_PAGE_LIMIT * (1 - Math.exp(-distance / 140));
     else drag.leaf.turned = drag.direction > 0 ? turned : 1 - turned;
     this.draw();
+  }
+  moveBook(distance) {
+    this.book.style.transition = 'none';
+    this.book.style.transform = `translateY(${Math.max(0, distance)}px)`;
+  }
+  /* 충분히 내렸으면 집어넣고, 덜 내렸으면 제자리로 올라옴 */
+  releaseBook(distance, speed, canPutAway) {
+    const {book} = this, isFar = distance > book.offsetHeight * PUT_AWAY.distance && speed > -0.2;
+    const isFlicked = distance > PUT_AWAY.flick && speed > PUT_AWAY.speed;
+    const leaves = canPutAway && (isFar || isFlicked);
+    book.style.transition = leaves ? 'transform .2s cubic-bezier(.3,.5,.7,1),visibility 0s .2s' : '';
+    if (leaves) this.putAway();
+    book.style.transform = '';
+    this.onRest();
+    setTimeout(() => { if (!this.drag) book.style.transition = ''; }, 250);
   }
   endDrag(event) {
     const {drag} = this;
     if (drag?.id !== event.pointerId) return;
     this.drag = null;
+    if (drag.pullsBook) {
+      this.draggedAt = performance.now();
+      this.ignoreNextClick();
+      return this.releaseBook(event.clientY - drag.startY, event.timeStamp - drag.time > 90 ? 0 : drag.speed, drag.canPutAway && event.type === 'pointerup');
+    }
     const {leaf, direction} = drag;
     if (!leaf) return;
     leaf.held = false;
@@ -253,6 +307,7 @@ export class Flipbook {
     const farEnough = Math.abs(event.clientY - drag.startY) > 24 && (speed > 0.35 || turned > 0.33 && speed > -0.2);
     if (event.type === 'pointerup' && !leaf.isLast && farEnough) {
       this.page = this.target = this.page + direction;
+      this.turnedAt = performance.now();
       sounds.pageTurned();
     }
     this.ignoreNextClick();
