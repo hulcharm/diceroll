@@ -135,22 +135,26 @@ const drawCircle = (c, index, progress) => {
 };
 
 /* ---------- 플래그 ----------
-   종이에 그리므로 넘길 때 종이와 함께 휘어 넘어감. 종이 왼쪽으로 나온 부분은 따로 그림 */
+   종이에 그리므로 넘길 때 종이와 함께 휘어 넘어감. 종이 왼쪽으로 나온 부분은 따로 그림.
+   손으로 붙인 것처럼 자리와 각도가 조금씩 다르고, 연필을 들 때마다 새로 정함 */
+const FLAG = {left: -12, right: 21, top: -10.5, bottom: 10.5}; // 종이의 왼쪽 끝과 줄의 가운데가 원점
 const FLAGS = {
   edit: {colors: ['#fbea98', '#f6da5e'], icon: new Path2D('M5 19l1-4.5L16.5 4 20 7.5 9.5 18zM14 6.5l3.5 3.5')},
   add: {colors: ['#c6e8f2', '#9fd3e6'], icon: new Path2D('M12 5v14M5 12h14')},
 };
 let holdingPencil = false, flagsIn = 0; // flagsIn: 플래그가 들어온 정도(0..1)
 let stopFlags = () => {};
+let placements = []; // 플래그마다 어긋난 정도. 맨 앞은 새 규칙
+const placementOf = row => placements[row === newRuleSpot ? 0 : row.index + 1] ||= {
+  x: 5 * Math.random() - 2.5, y: 7 * Math.random() - 3.5, angle: 0.14 * Math.random() - 0.07,
+};
 
 const drawFlag = (c, {colors: [light, deep], icon}) => {
-  c.beginPath();
-  for (const point of [[-7, -10.5], [20, -10.5], [29, 0], [20, 10.5], [-7, 10.5]]) c.lineTo(...point);
-  c.closePath();
+  const {left, right, top, bottom} = FLAG;
   c.save();
   Object.assign(c, {shadowColor: 'rgba(40,25,0,.4)', shadowBlur: 2.5 * pixelRatio(), shadowOffsetY: 1.4 * pixelRatio()});
-  c.fillStyle = gradient(c, [-7, 0, 29, 0], [[0, light], [0.25, deep], [0.7, deep], [1, light]]);
-  c.fill();
+  c.fillStyle = gradient(c, [left, 0, right, 0], [[0, light], [0.3, deep], [0.7, deep], [1, light]]);
+  c.fillRect(left, top, right - left, bottom - top);
   c.restore();
   c.translate(2, -8);
   c.scale(0.667, 0.667);
@@ -159,24 +163,37 @@ const drawFlag = (c, {colors: [light, deep], icon}) => {
   c.lineCap = c.lineJoin = 'round';
   c.stroke(icon);
 };
+const flaggedRows = index => [...pages[index].children].filter(row => row === newRuleSpot || row.index >= 0);
+const middleOf = row => row.getBoundingClientRect().top + (row === newRuleSpot ? GRID : GRID / 2);
+/* 화면의 그 자리에 보이는 플래그의 줄 */
+const flagAt = ({clientX, clientY}) => {
+  if (!holdingPencil || isEditorOpen()) return;
+  const {left} = list.getBoundingClientRect();
+  return flaggedRows(flipbook.page).find(row => {
+    const {x, y, angle} = placementOf(row), dx = clientX - left - x, dy = clientY - middleOf(row) - y;
+    const along = dx * Math.cos(angle) + dy * Math.sin(angle), across = dy * Math.cos(angle) - dx * Math.sin(angle);
+    return along >= FLAG.left && along <= FLAG.right && across >= FLAG.top && across <= FLAG.bottom;
+  });
+};
 const drawFlags = (c, index) => {
   if (!flagsIn || !pages[index]) return;
-  const origin = list.getBoundingClientRect(), tilts = [0.015, -0.008, 0.022, -0.02];
-  [...pages[index].children].filter(row => row === newRuleSpot || row.index >= 0).forEach((row, i) => {
+  const origin = list.getBoundingClientRect();
+  flaggedRows(index).forEach((row, i) => {
     const entered = clamp(flagsIn * 1.5 - 0.1 * Math.min(5, i), 0, 1); // 위에서부터 차례로 들어옴
-    const middle = row.getBoundingClientRect().top - origin.top + (row === newRuleSpot ? GRID : GRID / 2);
+    const {x, y, angle} = placementOf(row);
     c.save();
     c.globalAlpha = Math.min(1, entered * 2.5);
-    c.translate(-60 * (1 - entered) ** 3, middle);
-    c.rotate(tilts[i % tilts.length]);
+    c.translate(x - 60 * (1 - entered) ** 3, middleOf(row) - origin.top + y);
+    c.rotate(angle);
     drawFlag(c, row === newRuleSpot ? FLAGS.add : FLAGS.edit);
     c.restore();
   });
 };
-const drawTabs = (index, canvas = document.createElement('canvas')) => {
+/* 종이 왼쪽으로 나온 부분. last까지 뒤에 깔린 장의 플래그도 아래에 그림 */
+const drawTabs = (index, last = index, canvas = document.createElement('canvas')) => {
   const c = sizeCanvas(canvas, TAB_WIDTH, paperSize(book).height), scale = pixelRatio();
   c.setTransform(scale, 0, 0, scale, Math.round(TAB_WIDTH * scale), Math.round(LIST_TOP * scale));
-  drawFlags(c, index);
+  for (let i = last; i >= index; i--) drawFlags(c, i);
   return canvas;
 };
 
@@ -204,7 +221,7 @@ const drawPageTabs = index => {
   canvas.hidden = !flagsIn || isEditorOpen();
   if (canvas.hidden) return;
   Object.assign(canvas.style, {width: `${TAB_WIDTH}px`, height: `${paperSize(book).height}px`});
-  drawTabs(index, canvas);
+  drawTabs(index, pages.length - 1, canvas); // 뒷장의 플래그가 늘 보여야 넘길 때 갑자기 나타나거나 사라지지 않음
 };
 
 export const drawGrid = (c, {width, height}, color, thickness = 1) => {
@@ -273,6 +290,7 @@ export const isHoldingPencil = () => holdingPencil;
 export const holdPencil = holding => {
   if (holding === holdingPencil) return;
   holdingPencil = holding;
+  if (holding) placements = [];
   book.classList.toggle('flagged', holding);
   setPressed('pencil-badge', holding);
   $('pencil-hint').classList.toggle('up', holding);
@@ -314,11 +332,12 @@ book.addEventListener('click', event => {
     const {top, bottom} = row.getBoundingClientRect();
     return event.detail && event.clientY >= top && event.clientY < bottom;
   };
-  const chosen = rows.find(row => row.contains(event.target)) || rows.find(isBeside);
+  const chosen = event.detail && flagAt(event) || rows.find(row => row.contains(event.target)) || rows.find(isBeside);
   if (chosen === newRuleSpot) ruleBook.onEdit(-1);
   else if (chosen?.index >= 0) ruleBook.onEdit(chosen.index);
   else holdPencil(false);
 }, true);
+book.addEventListener('pointermove', event => book.classList.toggle('on-flag', !!flagAt(event)));
 addEventListener('pointerdown', event => {
   if (holdingPencil && !event.target.closest('#rule-book,#pencil-badge,#pencil-hint')) holdPencil(false);
 }, true);

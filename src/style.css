@@ -301,7 +301,8 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 #rule-book:not(.flagged) #new-rule { visibility: hidden; }
 
 #flag-tabs { top: 8px; left: -44px; pointer-events: none; }
-#rule-book.flagged::before { content: ""; position: absolute; top: 8px; bottom: 0; left: -10px; width: 10px; } /* 튀어나온 플래그도 눌림 */
+#rule-book.flagged::before { content: ""; position: absolute; top: 8px; bottom: 0; left: -16px; width: 16px; } /* 튀어나온 플래그도 눌림 */
+#rule-book.flagged.on-flag, #rule-book.flagged.on-flag * { cursor: pointer; }
 
 /* 심 끝이 장 번호의 왼쪽 위에 놓임. 드나들 때는 (--pivot-x, --pivot-y)를 축으로 돎. 값은 placePencil()이 정함 */
 #pencil {
