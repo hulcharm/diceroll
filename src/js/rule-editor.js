@@ -5,13 +5,14 @@ import {drawTurningSheet, FlyingSheet, freeScratch, makeTearingSheet, paperSize}
 import {
   drawGrid, drawTextOf, finishRuleBook, GRID, holdPencil, isEditorOpen, layOutRules, LIST_TOP, makeRuleSheet, ruleBook, ruleOverlay,
 } from './rule-book.js';
+import {sidesOf} from './dice-kinds.js';
 import {parseRules} from './rules.js';
 import {drawBadge, scoreDice, showScore, sketchDice} from './score.js';
 import {sounds} from './sound.js';
-import {save, state} from './state.js';
+import {MAX_DICE, save, state} from './state.js';
 import {$, animate, app, clamp, createCanvas, element, isUp, pixelRatio, prefersReducedMotion, setPressed, smoothstep} from './util.js';
 
-const KEYWORDS = ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', '모두', '나머지', '아닌 것', '높은', '낮은', '중', '이상', '이하', '합', '개수', '각각'];
+const KEYWORDS = ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', '모두', '나머지', '아닌 것', '높은', '낮은', '중', '이상', '이하', '합', '개수', '각각', '사용'];
 const EXAMPLE_DICE = [{kind: 'D8', value: 7}, {kind: 'D6', value: 5}, {kind: 'D6', value: 2}, {kind: 'D4', value: 3}];
 const MAX_LENGTH = 1000;
 const RAISE_TIME = 560, LOWER_TIME = 420, SPRING_BACK_TIME = 380, TEAR_HEAD_START = 230;
@@ -87,6 +88,7 @@ const openEditor = index => {
   editor.hidden = false;
   $('rule-list').classList.add('away');
   updateEditorMode();
+  enlargeHelp(false, {animated: false});
   editor.scrollTop = $('help').scrollTop = 0;
   textField.setSelectionRange(MAX_LENGTH, MAX_LENGTH);
   placeActions();
@@ -219,6 +221,13 @@ const wrapText = (c, text, width) => text.split('\n').flatMap(line => {
 });
 
 /* ---------- 적는 동안 보여 주는 것 ---------- */
+/* 보기로 쓸 주사위. 쓸 주사위를 정한 규칙이면 거기에 맞춤 */
+const exampleDice = rules => {
+  const usage = rules.find(rule => rule.usage)?.usage;
+  if (!usage) return EXAMPLE_DICE;
+  const kinds = [...usage].flatMap(([kind, count = 1]) => Array(Math.min(count, MAX_DICE)).fill(kind));
+  return kinds.map((kind, i) => ({kind, value: (i * 7 + 4) % sidesOf(kind) + 1}));
+};
 /* 마지막 굴림(없으면 보기)을 적던 규칙으로 계산해 보여 줌 */
 const updatePreview = () => {
   const rules = parseRules(textField.value), errors = rules.filter(rule => rule.error), last = state.log[state.log.length - 1];
@@ -226,7 +235,7 @@ const updatePreview = () => {
   while (textField.rows < 6 && textField.scrollHeight > textField.clientHeight) textField.rows++;
   $('preview-title').textContent = last ? '현재 굴림 결과' : '예시 결과';
   if (!errors.length || !$('preview-dice').childElementCount) {
-    const dice = (last?.dice || EXAMPLE_DICE).map(({kind, value}) => ({kind, value}));
+    const dice = (last?.dice || exampleDice(rules)).map(({kind, value}) => ({kind, value}));
     previewRecord = scoreDice(dice, rules.length ? rules : null);
     showScore($('preview-dice'), previewRecord, {size: 29});
   }
@@ -256,7 +265,7 @@ const showNote = (text, {soft = false} = {}) => {
 const placeNotes = () => {
   const preview = $('preview'), notes = $('sticky-notes'), bottom = book.offsetHeight;
   const below = 8 + LIST_TOP + preview.offsetTop + preview.offsetHeight + 4 - editor.scrollTop, top = Math.min(below, bottom - 172);
-  notes.style.top = `${top}px`;
+  notes.style.setProperty('--notes-top', `${top}px`);
   notes.classList.toggle('short', bottom - top - 9 < 222 && innerWidth < 920);
 };
 
@@ -413,5 +422,51 @@ for (const keyword of KEYWORDS) {
 }
 for (const [button, note] of [['keyword-button', 'keyword-note'], ['help-button', 'help-note']]) {
   keepKeyboard($(button));
-  $(button).onclick = () => setPressed(button, $(note).classList.toggle('on'));
+  $(button).onclick = () => {
+    const shown = $(note).classList.toggle('on');
+    setPressed(button, shown);
+    if (shown && note === 'help-note') enlargeHelp(false, {animated: false});
+  };
 }
+
+/* ---------- 쓰는 법 확대 ----------
+   포스트잇을 눈앞으로 가져온 것처럼 노트 크기로 키움. 놓이는 자리는 .enlarged가 정하고, 여기서는 두 자리 사이를 움직임 */
+const ENLARGE_TIME = 300, SHRINK_TIME = 220;
+let helpMotion = null;
+export const isHelpEnlarged = () => $('help-note').classList.contains('enlarged');
+export const enlargeHelp = (enlarged, {animated = true} = {}) => {
+  const note = $('help-note'), help = $('help');
+  if (helpMotion) helpMotion.finish();
+  if (enlarged === isHelpEnlarged()) return;
+  const lines = [...help.querySelectorAll('h3,dt')], topLine = lines.find(line => line.offsetTop >= help.scrollTop) || lines[0];
+  const isAtTop = !help.scrollTop;
+  const setEnlarged = on => {
+    note.classList.toggle('enlarged', on);
+    help.scrollTop = isAtTop ? 0 : topLine.offsetTop; // 읽던 곳을 지킴
+    $('zoom-button').setAttribute('aria-expanded', on);
+    $('zoom-button').setAttribute('aria-label', on ? '원래 크기로' : '크게 보기');
+  };
+  if (enlarged) document.activeElement?.blur();
+  if (!animated || prefersReducedMotion()) return setEnlarged(enlarged);
+
+  const boxOf = on => {
+    note.classList.toggle('enlarged', on);
+    return note.getBoundingClientRect();
+  };
+  const position = help.scrollTop, small = boxOf(false), large = boxOf(true);
+  help.scrollTop = position;
+  const x = small.left - large.left, y = small.top - large.top;
+  const asSmall = {transform: `translate(${x}px,${y}px) scale(${small.width / large.width})`, transformOrigin: '0 0'};
+  const inPlace = {transform: 'none', transformOrigin: '0 0'};
+  if (enlarged) setEnlarged(true);
+  const frames = enlarged ? [asSmall, inPlace] : [inPlace, asSmall];
+  helpMotion = note.animate(frames, {
+    duration: enlarged ? ENLARGE_TIME : SHRINK_TIME, easing: enlarged ? 'cubic-bezier(.2,.85,.3,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'both',
+  });
+  helpMotion.onfinish = () => {
+    if (!enlarged) setEnlarged(false);
+    helpMotion.cancel();
+    helpMotion = null;
+  };
+};
+$('zoom-button').onclick = () => enlargeHelp(!isHelpEnlarged());

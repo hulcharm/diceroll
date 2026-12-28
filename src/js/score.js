@@ -1,6 +1,7 @@
 /* 굴린 결과를 계산하고, 손으로 그린 듯한 주사위로 나타냄 */
 import {sidesOf} from './dice-kinds.js';
-import {applyRules} from './rules.js';
+import {applyRules, parseRules} from './rules.js';
+import {DEFAULT_RULE} from './state.js';
 import {element} from './util.js';
 
 /* 40×40 칸 안의 윤곽. textY는 글자 중심의 높이, twoDigit은 두 자리일 때 글자를 줄이는 비율 */
@@ -20,11 +21,12 @@ const badgeFontSize = (kind, value) => {
 /* 높은 결과부터. 같으면 면이 많은 주사위부터 */
 const highestFirst = dice => [...dice].sort((a, b) => b.value - a.value || sidesOf(b.kind) - sidesOf(a.kind));
 
-/* 규칙이 있으면 계산에 쓰인 주사위를 앞에 둠 */
+/* 규칙이 있으면 계산에 쓰인 주사위를 앞에 둠. 쓸 주사위만 정한 규칙은 기본 규칙으로 계산함 */
 export const scoreDice = (dice, rules) => {
   const sorted = highestFirst(dice);
   if (!rules) return {dice: sorted};
-  const {outputs, used} = applyRules(rules, sorted);
+  const complete = rules.every(rule => rule.usage) ? [...rules, ...parseRules(DEFAULT_RULE.text)] : rules;
+  const {outputs, used} = applyRules(complete, sorted);
   const marked = sorted.map((die, i) => ({...die, used: used.has(i)}));
   return {dice: marked.sort((a, b) => b.used - a.used), outputs};
 };

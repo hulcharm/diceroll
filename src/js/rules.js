@@ -1,4 +1,4 @@
-/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. 문법은 저장소의 README.md에 정리되어 있음 */
+/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. "D20, D6 4개 사용"은 쓸 주사위를 정하는 줄. 문법은 저장소의 README.md에 정리되어 있음 */
 import {KINDS} from './dice-kinds.js';
 
 const fail = message => { throw new Error(message); };
@@ -17,6 +17,7 @@ const WORDS = [
   ['에서', '에서'], ['부터', '부터'], ['까지', '까지'],
   ['나머지', '나머지'], ['모두', '모두|모든|전부|전체'], ['가장', '가장|제일'], ['보다', '보다'],
   ['이상', '이상'], ['이하', '이하'], ['초과', '초과'], ['미만', '미만'],
+  ['사용', '사용(?:합니다|한다|함)?'], ['만', '만'],
   ['높은', '높은|큰|상위'], ['낮은', '낮은|작은|하위'],
   ['와', ',|/|·|와|과|하고|이랑|랑|및|또는|이나|나'],
   ['뜻 없는 말', '것|주사위|결과'], ['조사', '이|가|을|를|의|인'],
@@ -373,6 +374,37 @@ class Parser {
   }
 }
 
+/* ---------- 쓸 주사위 정하기 ---------- */
+const USAGE_EXAMPLE = '예: D20, D6 4개 사용';
+
+/* [종류, 개수]들을 읽음. 개수를 적지 않으면 undefined */
+const parseUsage = tokens => {
+  const usage = new Map();
+  let at = 0;
+  const takeIf = type => tokens[at]?.type === type && tokens[at++];
+  while (!takeIf('사용')) {
+    const {kind} = takeIf('주사위') || fail(tokens[at].type === '모두' || !at ? `쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`
+      : `여기에는 쓸 수 없는 말입니다: ${tokens[at].text}`);
+    if (usage.has(kind)) fail(`같은 종류를 두 번 적었습니다: ${kind}`);
+    const count = takeIf('숫자');
+    if (count && !takeIf('개')) fail(`${kind} ${count.number}개처럼 적으십시오`);
+    if (count?.number === 0) fail('개수는 1개부터 적으십시오');
+    usage.set(kind, count?.number);
+    takeIf('만');
+    if (takeIf('와') && tokens[at]?.type === '사용') fail('쉼표 뒤에 주사위를 적으십시오. 예: D20, D6 사용');
+  }
+  if (!usage.size) fail(`쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`);
+  if (at < tokens.length) fail(`사용은 줄의 끝에 적으십시오. ${USAGE_EXAMPLE}`);
+  return usage;
+};
+const describeUsage = usage => `${[...usage].map(([kind, count]) => count ? `${kind} ${count}개` : kind).join(', ')} 사용`;
+/* 정한 종류가 정한 개수만큼 있고, 다른 종류는 없는지 */
+const matchesUsage = (usage, dice) => KINDS.every(kind => {
+  const rolled = dice.filter(die => die.kind === kind).length;
+  if (!usage.has(kind)) return rolled === 0;
+  return rolled === (usage.get(kind) ?? Math.max(1, rolled));
+});
+
 /* ---------- 규칙 한 벌 ---------- */
 const EQUALS = /[=＝:：]/;
 const normalize = text => text.normalize('NFKC').replace(/[−–—]/g, '-').replace(/[∼〜～]/g, '~').replace(/、/g, ',');
@@ -380,7 +412,13 @@ const compact = text => text.replace(/\s/g, '').toUpperCase();
 
 const parseLine = line => {
   const equals = line.search(EQUALS), source = normalize(line.slice(equals + 1));
-  const parser = new Parser(tokenize(source));
+  const tokens = tokenize(source);
+  if (tokens.some(token => token.type === '사용')) {
+    if (equals >= 0) fail(`쓸 주사위는 = 없이 따로 한 줄에 적으십시오. ${USAGE_EXAMPLE}`);
+    const usage = parseUsage(tokens), text = describeUsage(usage);
+    return {usage, text, isCanonical: compact(text) === compact(source)};
+  }
+  const parser = new Parser(tokens);
   if (!parser.token) fail('= 뒤에 계산할 것을 적으십시오');
   parser.checkParentheses();
   const terms = parser.terms();
@@ -395,20 +433,22 @@ const parseLine = line => {
   return {terms, text, isCanonical: compact(text) === compact(source)};
 };
 
-/* 줄마다 {name, no, terms, text(앱이 읽은 뜻), isCanonical}, 잘못 적은 줄은 {name, no, error} */
-export const parseRules = text => text.split('\n')
-  .map((line, i) => ({line, no: i + 1}))
-  .filter(({line}) => line.trim())
-  .map(({line, no}) => {
+/* 줄마다 {name, no, terms, text(앱이 읽은 뜻), isCanonical}. 쓸 주사위를 정한 줄은 terms 대신 usage, 잘못 적은 줄은 error가 있음 */
+export const parseRules = text => {
+  const rules = text.split('\n').map((line, i) => ({line, no: i + 1})).filter(({line}) => line.trim()).map(({line, no}) => {
     const name = EQUALS.test(line) ? line.split(EQUALS)[0].trim() : '';
     try { return {name, no, ...parseLine(line)}; } catch (error) { return {name, no, error: error.message}; }
   });
+  const [, second] = rules.filter(rule => rule.usage);
+  if (second) Object.assign(second, {usage: undefined, error: `쓸 주사위는 한 줄에 모아 적으십시오. ${USAGE_EXAMPLE}`});
+  return rules;
+};
 
 /* dice: 높은 결과부터 늘어놓은 {kind, value}들. 출력 [이름, 값]들과 계산에 쓰인 주사위 번호를 돌려줌 */
 export const applyRules = (rules, dice) => {
   const used = new Set(), pool = dice.map(({kind, value}, index) => ({kind, value, index}));
   const signed = value => String(value).replace('-', '−');
-  const outputs = rules.map(({name, error, terms}) => {
+  const outputs = rules.filter(rule => !rule.usage).map(({name, error, terms}) => {
     if (error) return [name, '?'];
     let total = 0, separate = null;
     for (const {sign, number, select, calculation} of terms) {
@@ -421,5 +461,7 @@ export const applyRules = (rules, dice) => {
     }
     return [name, separate ? separate.map(value => signed(value + total)).join(', ') || '–' : signed(total)];
   });
+  const last = outputs[outputs.length - 1], isWrongDice = rules.some(({usage}) => usage && !matchesUsage(usage, dice));
+  if (last && last[1] !== '?' && isWrongDice) last[1] += ' ?';
   return {outputs, used};
 };

@@ -392,7 +392,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 
 /* ---------- 포스트잇 ----------
    키워드는 왼쪽, 쓰는 법은 오른쪽 화면 밖에서 날아와 붙음. 높이는 placeNotes()가 정함 */
-#sticky-notes { z-index: 3; top: 45%; bottom: 9px; left: -5px; right: -5px; display: flex; align-items: flex-start; pointer-events: none; }
+#sticky-notes { --notes-top: 45%; --side-left: -5px; --side-right: -5px; z-index: 3; top: var(--notes-top); bottom: 9px; left: var(--side-left); right: var(--side-right); display: flex; align-items: flex-start; pointer-events: none; }
 .tearing #sticky-notes { z-index: 5; }
 .sticky-note {
   position: relative;
@@ -437,6 +437,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 #help-note::before { border-bottom-left-radius: 190px 9px; }
 #help-note::after { left: 4px; right: 10px; transform: rotate(-1.2deg); transform-origin: 100% 100%; }
 #help {
+  position: relative;
   flex: 1;
   margin: 10px 0 11px;
   padding: 0 10px;
@@ -447,6 +448,28 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   word-break: keep-all;
   touch-action: pan-y;
 }
+/* 눈앞으로 가져온 쓰는 법. 스프링 바로 아래부터 노트를 덮음 */
+#help-note.enlarged {
+  --tilt: 0deg;
+  position: absolute;
+  z-index: 1;
+  top: calc(28px - var(--notes-top));
+  bottom: -2px;
+  left: calc(5px - var(--side-left));
+  right: calc(5px - var(--side-right));
+  width: auto;
+  max-height: none;
+  margin: 0;
+  transform: translateX(110vw) rotate(8deg);
+}
+.enlarged #help { margin: 16px 0 18px; padding: 0 20px; font-size: 16px; line-height: 24px; }
+.enlarged #help h3 { margin: 18px 0 3px; font-size: 18px; }
+.enlarged #help h3:first-child { margin-top: 0; }
+.enlarged #help dd { padding-bottom: 8px; }
+#zoom-button { position: absolute; z-index: 1; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 40px; color: var(--pen); }
+#zoom-button::before { content: ""; position: absolute; z-index: -1; inset: 5px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 5px 3px var(--paper); }
+#zoom-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.enlarged .plus { display: none; }
 #help h3 { margin: 9px 0 1px; color: var(--pen); font-size: 14.5px; }
 #help h3:first-child { margin-top: 0; }
 #help dl { margin: 0; }
@@ -456,14 +479,17 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 .short #keyword-note { width: 174px; } /* 세로 자리가 모자랄 때 */
 .short #keywords { grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 10px 5px; }
 .short #keywords button { height: 25px; font-size: 12px; letter-spacing: -.4px; }
-.short #help-note { width: calc(100% - 178px); max-height: calc(100% - 7px); margin-top: 7px; }
+.short #help-note:not(.enlarged) { width: calc(100% - 178px); max-height: calc(100% - 7px); margin-top: 7px; }
 
+@media (max-width: 919px) { /* 확대한 동안에는 키워드가 가려지므로 치워 둠 */
+  #app #sticky-notes:has(.enlarged.on) #keyword-note.on { transform: translateX(-75vw) rotate(-14deg); visibility: hidden; transition: transform .24s var(--leave), visibility 0s .24s; }
+}
 @media (min-width: 920px) { /* 넓은 화면에서는 노트의 양옆에 붙임 */
-  #sticky-notes { top: 58px !important; left: -204px; right: -286px; }
+  #sticky-notes { --notes-top: 58px !important; --side-left: -204px; --side-right: -286px; }
   #keyword-note { width: 210px; margin-top: 26px; }
   #keywords { gap: 5px; padding: 15px 9px 16px; }
   #keywords button { height: 32px; font-size: 14px; }
-  #help-note { width: 300px; max-height: 100%; margin-top: 0; }
+  #help-note:not(.enlarged) { width: 300px; max-height: 100%; margin-top: 0; }
   #help-note::before { border-bottom-left-radius: 260px 11px; }
   #help { font-size: 14px; line-height: 21px; }
 }

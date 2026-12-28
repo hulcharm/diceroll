@@ -4,7 +4,7 @@ import {landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
 import {holdPencil, isHoldingPencil, resizeRuleBook, showRuleBook} from './rule-book.js';
-import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
+import {closeEditor, enlargeHelp, isHelpEnlarged, resizeEditor, updateEditorMode} from './rule-editor.js';
 import {unlockSound} from './sound.js';
 import {save, state} from './state.js';
 import {view} from './table.js';
@@ -49,7 +49,8 @@ setPressed('sound-button', state.sound);
 
 addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !view.open) return;
-  if (app.classList.contains('editing')) closeEditor();
+  if (isHelpEnlarged()) enlargeHelp(false);
+  else if (app.classList.contains('editing')) closeEditor();
   else if (isHoldingPencil()) holdPencil(false);
   else setMenuOpen(false);
 });
