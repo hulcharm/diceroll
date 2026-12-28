@@ -225,8 +225,11 @@ const wrapText = (c, text, width) => text.split('\n').flatMap(line => {
 const exampleDice = rules => {
   const usage = rules.find(rule => rule.usage)?.usage;
   if (!usage) return EXAMPLE_DICE;
-  const kinds = [...usage].flatMap(([kind, count = 1]) => Array(Math.min(count, MAX_DICE)).fill(kind));
-  return kinds.map((kind, i) => ({kind, value: (i * 7 + 4) % sidesOf(kind) + 1}));
+  const kinds = usage.flatMap(({kinds, min, max}) => {
+    const count = Math.min(MAX_DICE, max, Math.max(min, kinds.length));
+    return Array.from({length: count}, (_, i) => kinds[i % kinds.length]);
+  });
+  return kinds.slice(0, MAX_DICE).map((kind, i) => ({kind, value: (i * 7 + 4) % sidesOf(kind) + 1}));
 };
 /* 마지막 굴림(없으면 보기)을 적던 규칙으로 계산해 보여 줌 */
 const updatePreview = () => {

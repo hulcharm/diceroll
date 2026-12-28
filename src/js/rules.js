@@ -1,4 +1,4 @@
-/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. "D20, D6 4개 사용"은 쓸 주사위를 정하는 줄. 문법은 저장소의 README.md에 정리되어 있음 */
+/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. "D20 1개, D6 4개 사용"은 쓸 주사위를 정하는 줄. 문법은 저장소의 README.md에 정리되어 있음 */
 import {KINDS} from './dice-kinds.js';
 
 const fail = message => { throw new Error(message); };
@@ -10,7 +10,7 @@ const WORDS = [
   ['딱', '(\\d+)\\s*인'],
   ['숫자', '(\\d+)'],
   ['(', '\\('], [')', '\\)'], ['+', '\\+'], ['-', '-'], ['~', '~'],
-  ['합', '합계|총합|합'], ['개수', '개수|갯수'], ['각각', '각각|하나씩|따로'],
+  ['합쳐서', '합쳐서|합해서'], ['합', '합계|총합|합'], ['개수', '개수|갯수'], ['각각', '각각|하나씩|따로'],
   ['한글 숫자', '(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*개'], ['개', '개'],
   ['아닌 것', '아닌\\s*(?:것|주사위|결과)|제외하고|제외한|제외|빼고|뺀|말고|이외|외'],
   ['중', '가운데서|가운데|중에서|중에|중의|중'],
@@ -374,36 +374,86 @@ class Parser {
   }
 }
 
-/* ---------- 쓸 주사위 정하기 ---------- */
-const USAGE_EXAMPLE = '예: D20, D6 4개 사용';
+/* ---------- 쓸 주사위 정하기 ----------
+   묶음 {kinds, min, max}들로 읽음. 개수는 바로 앞에 이어 적은 종류들을 합친 수이고, 적지 않으면 종류마다 한 개 이상 */
+const USAGE_EXAMPLE = '예: D20 1개, D6 4개 사용';
 
-/* [종류, 개수]들을 읽음. 개수를 적지 않으면 undefined */
-const parseUsage = tokens => {
-  const usage = new Map();
-  let at = 0;
-  const takeIf = type => tokens[at]?.type === type && tokens[at++];
-  while (!takeIf('사용')) {
-    const {kind} = takeIf('주사위') || fail(tokens[at].type === '모두' || !at ? `쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`
-      : `여기에는 쓸 수 없는 말입니다: ${tokens[at].text}`);
-    if (usage.has(kind)) fail(`같은 종류를 두 번 적었습니다: ${kind}`);
-    const count = takeIf('숫자');
-    if (count && !takeIf('개')) fail(`${kind} ${count.number}개처럼 적으십시오`);
-    if (count?.number === 0) fail('개수는 1개부터 적으십시오');
-    usage.set(kind, count?.number);
-    takeIf('만');
-    if (takeIf('와') && tokens[at]?.type === '사용') fail('쉼표 뒤에 주사위를 적으십시오. 예: D20, D6 사용');
+class UsageParser extends Parser {
+  usage() {
+    const groups = [], seen = new Set();
+    let waiting = []; // 아직 개수가 나오지 않은 종류들
+    const addGroups = (kindLists, {min, max}) => {
+      for (const kinds of kindLists) groups.push({kinds, min, max});
+      waiting = [];
+    };
+    while (!this.is('사용')) {
+      if (this.is('주사위')) {
+        const {kind} = this.take();
+        if (seen.has(kind)) fail(`같은 종류를 두 번 적었습니다: ${kind}`);
+        seen.add(kind);
+        waiting.push(kind);
+      } else if (waiting.length && this.is('각각')) {
+        this.take();
+        addGroups(waiting.map(kind => [kind]), this.count());
+      } else if (waiting.length && this.is('합쳐서', '숫자')) {
+        this.takeIf('합쳐서');
+        addGroups([waiting], this.count());
+      } else if (!seen.size) fail(`쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`);
+      else fail(`여기에는 쓸 수 없는 말입니다: ${this.token.text}`);
+      this.takeIf('만');
+      if (this.takeIf('와') && !this.is('주사위')) fail('쉼표 뒤에 주사위를 적으십시오. 예: D20, D6 사용');
+    }
+    if (!seen.size) fail(`쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`);
+    addGroups(waiting.map(kind => [kind]), {min: 1, max: Infinity});
+    this.take();
+    if (this.token) fail(`사용은 줄의 끝에 적으십시오. ${USAGE_EXAMPLE}`);
+    return groups;
   }
-  if (!usage.size) fail(`쓸 주사위의 종류를 적으십시오. ${USAGE_EXAMPLE}`);
-  if (at < tokens.length) fail(`사용은 줄의 끝에 적으십시오. ${USAGE_EXAMPLE}`);
-  return usage;
+
+  /* 4개, 4개 이하, 2개 이상 4개 이하, 2~4개, 2개에서 4개까지 */
+  count() {
+    if (!this.is('숫자')) fail('몇 개인지 적으십시오. 예: D6, D8 각각 4개 사용');
+    const {number} = this.take(), hasUnit = this.takeIf('개');
+    let min = number, max = number;
+    if (this.is('~', '에서', '부터')) {
+      this.take();
+      if (!this.is('숫자')) fail(`몇 개까지인지 적으십시오. 예: ${number}~${number + 2}개`);
+      max = this.take().number;
+      if (!this.takeIf('개')) fail(`${number}~${max}개처럼 적으십시오`);
+      this.takeIf('까지');
+    } else if (!hasUnit) fail(`${number}개처럼 적으십시오`);
+    else if (this.is('이상', '초과')) {
+      if (this.take().type === '초과') min++;
+      max = this.is('숫자') ? this.upperLimit() : Infinity;
+    } else if (this.is('이하', '미만')) {
+      if (this.take().type === '미만') max--;
+      min = Math.min(1, max); // 쓴다고 했으므로 하나는 있어야 함
+    }
+    if (max < min) fail(`작은 수를 먼저 적으십시오. 예: ${max}~${min}개`);
+    if (!max) fail('개수는 1개부터 적으십시오');
+    return {min, max};
+  }
+  upperLimit() {
+    const {number} = this.take();
+    if (!this.takeIf('개') || !this.is('이하', '미만')) fail('2개 이상 4개 이하처럼 적으십시오');
+    return this.take().type === '미만' ? number - 1 : number;
+  }
+}
+const describeCount = ({min, max}) => {
+  if (max === Infinity) return `${min}개 이상`;
+  if (min === max) return `${min}개`;
+  return min === 1 ? `${max}개 이하` : `${min}~${max}개`;
 };
-const describeUsage = usage => `${[...usage].map(([kind, count]) => count ? `${kind} ${count}개` : kind).join(', ')} 사용`;
-/* 정한 종류가 정한 개수만큼 있고, 다른 종류는 없는지 */
-const matchesUsage = (usage, dice) => KINDS.every(kind => {
-  const rolled = dice.filter(die => die.kind === kind).length;
-  if (!usage.has(kind)) return rolled === 0;
-  return rolled === (usage.get(kind) ?? Math.max(1, rolled));
-});
+const describeUsage = usage => `${usage.map(group => {
+  const {kinds, min, max} = group, anyCount = min === 1 && max === Infinity;
+  return [kinds.join(', '), kinds.length > 1 && '합쳐서', !(anyCount && kinds.length === 1) && describeCount(group)].filter(Boolean).join(' ');
+}).join(', ')} 사용`;
+/* 묶음마다 개수가 맞고, 적지 않은 종류는 없는지 */
+const matchesUsage = (usage, dice) => {
+  const countOf = kinds => dice.filter(die => kinds.includes(die.kind)).length;
+  return countOf(usage.flatMap(group => group.kinds)) === dice.length
+    && usage.every(({kinds, min, max}) => countOf(kinds) >= min && countOf(kinds) <= max);
+};
 
 /* ---------- 규칙 한 벌 ---------- */
 const EQUALS = /[=＝:：]/;
@@ -415,7 +465,7 @@ const parseLine = line => {
   const tokens = tokenize(source);
   if (tokens.some(token => token.type === '사용')) {
     if (equals >= 0) fail(`쓸 주사위는 = 없이 따로 한 줄에 적으십시오. ${USAGE_EXAMPLE}`);
-    const usage = parseUsage(tokens), text = describeUsage(usage);
+    const usage = new UsageParser(tokens).usage(), text = describeUsage(usage);
     return {usage, text, isCanonical: compact(text) === compact(source)};
   }
   const parser = new Parser(tokens);
