@@ -429,6 +429,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 #help-note {
   --paper: #d5e9ed;
   --tilt: .8deg;
+  will-change: transform; /* 커진 다음 글자를 다시 그리며 튀지 않게 함 */
   width: calc(100% - 147px);
   max-height: calc(100% - 11px);
   margin: 11px 0 0 auto;

@@ -449,24 +449,30 @@ export const enlargeHelp = (enlarged, {animated = true} = {}) => {
   if (enlarged) document.activeElement?.blur();
   if (!animated || prefersReducedMotion()) return setEnlarged(enlarged);
 
-  const boxOf = on => {
+  const boxOf = on => { // 기울이기 전의 자리
     note.classList.toggle('enlarged', on);
-    return note.getBoundingClientRect();
+    return {left: note.offsetLeft, top: note.offsetTop, width: note.offsetWidth, height: note.offsetHeight};
   };
-  const position = help.scrollTop, small = boxOf(false), large = boxOf(true);
+  note.style.transition = 'none'; // 기울기가 따로 움직이면 다 커진 뒤에 덜컥거림
+  const position = help.scrollTop, small = boxOf(false), tilt = getComputedStyle(note).getPropertyValue('--tilt'), large = boxOf(true);
   help.scrollTop = position;
-  const x = small.left - large.left, y = small.top - large.top;
-  const asSmall = {transform: `translate(${x}px,${y}px) scale(${small.width / large.width})`, transformOrigin: '0 0'};
-  const inPlace = {transform: 'none', transformOrigin: '0 0'};
+  const scale = small.width / large.width, centerX = small.width / 2, centerY = small.height / 2;
+  const frame = (x, y, angle, scale, height) => ({
+    transform: `translate(${x}px,${y}px) translate(${centerX}px,${centerY}px) rotate(${angle}) translate(${-centerX}px,${-centerY}px) scale(${scale})`,
+    transformOrigin: '0 0', height: `${height}px`,
+  });
+  const asSmall = frame(small.left - large.left, small.top - large.top, tilt, scale, small.height / scale);
+  const inPlace = frame(0, 0, '0deg', 1, large.height);
   if (enlarged) setEnlarged(true);
-  const frames = enlarged ? [asSmall, inPlace] : [inPlace, asSmall];
-  helpMotion = note.animate(frames, {
+  helpMotion = note.animate(enlarged ? [asSmall, inPlace] : [inPlace, asSmall], {
     duration: enlarged ? ENLARGE_TIME : SHRINK_TIME, easing: enlarged ? 'cubic-bezier(.2,.85,.3,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'both',
   });
   helpMotion.onfinish = () => {
     if (!enlarged) setEnlarged(false);
     helpMotion.cancel();
     helpMotion = null;
+    note.getBoundingClientRect(); // 바뀐 자리를 움직임 없이 굳힌 다음 되돌림
+    note.style.transition = '';
   };
 };
 $('zoom-button').onclick = () => enlargeHelp(!isHelpEnlarged());
