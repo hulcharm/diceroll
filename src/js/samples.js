@@ -80,6 +80,7 @@ const SPREAD_TIME = 560;
 const TURN_TIME = 520, TURN_STAGGER = 95; // 천 한 장이 고리를 한 바퀴 도는 시간과, 다음 장이 따라 도는 간격
 const HELD = {distance: 13, pixels: 35, right: 112, bottom: 216}; // 들었을 때: 길이 1이 35px. 구멍은 화면 가장자리에서 이만큼 안쪽
 const FAN = [84, 64, 45, 27, 9, -9], STACK = [4, -3, 2.5, -2, 3, 0]; // 맨 아래 장부터의 각도
+const PART = {above: -9, below: 3, time: 75}; // 고른 천이 잘 보이도록 그 위와 아래의 천을 벌리는 각도, 벌어지는 빠르기(ms)
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 const paintCloth = color => {
@@ -174,7 +175,7 @@ const createCloths = () => {
     const material = new THREE.MeshBasicMaterial({map: paintCloth(floor), side: THREE.DoubleSide, transparent: true, alphaTest: 0.25});
     const mesh = put(group, createClothShape(i), material, [0, 0, 0]);
     const shade = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false});
-    return {id, mesh, shadow: put(mesh, shadowPlane, shade, [0.05, -0.08, -CLOTH.gap / 2]), bent: 0, picked: 1};
+    return {id, mesh, shadow: put(mesh, shadowPlane, shade, [0.05, -0.08, -CLOTH.gap / 2]), bent: 0, parted: 0};
   });
   group.add(ring);
   /* order: 맨 아래부터 쌓인 차례. next: 바꾸려는 차례. turned: 바꾸기 시작한 뒤의 시간(ms) */
@@ -220,10 +221,10 @@ const placeCloths = () => {
 
   const spin = new THREE.Quaternion(), settled = next ? easeInOut(turned / turnDuration(parts.cloths)) : 0;
   cloths.forEach((cloth, i) => {
-    const {mesh, shadow, picked} = cloth, from = order.indexOf(i), to = (next || order).indexOf(i), isTurning = from > last - count;
+    const {mesh, shadow, parted} = cloth, from = order.indexOf(i), to = (next || order).indexOf(i), isTurning = from > last - count;
     const part = isTurning ? clamp((turned - (last - from) * TURN_STAGGER) / TURN_TIME, 0, 1) : 0;
     const around = 2 * Math.PI * easeInOut(part), slot = lerp(from, to, isTurning ? smoothstep(part) : settled);
-    const angle = angleAt(STACK, slot) * (1 - t) + angleAt(FAN, slot) * t + 5 * Math.sin(Math.PI * picked);
+    const angle = angleAt(STACK, slot) * (1 - t) + (angleAt(FAN, slot) + parted) * t;
     spin.setFromAxisAngle(axis, around);
     mesh.quaternion.setFromAxisAngle(Z_AXIS, degrees(angle)).premultiply(spin);
     mesh.position.copy(up).multiplyScalar(RING.radius).applyQuaternion(spin).addScaledVector(up, -RING.radius)
@@ -250,7 +251,17 @@ const moveCloths = elapsed => {
   }
   if (!mustWait || isLeaving) cloths.progress = clamp(cloths.progress + (opened === 'cloths' ? elapsed : -elapsed) / SPREAD_TIME, 0, 1);
   if (isLeaving) cloths.progress = Math.min(cloths.progress, view.progress);
-  return !!cloths.next || cloths.progress !== (opened === 'cloths' ? 1 : 0);
+  const chosen = cloths.order.findIndex(i => cloths.cloths[i].id === state.feltColor);
+  let isParting = false;
+  cloths.cloths.forEach((cloth, i) => {
+    const side = Math.sign(cloths.order.indexOf(i) - chosen);
+    const target = opened !== 'cloths' || !side ? 0 : side > 0 ? PART.above : PART.below;
+    if (cloth.parted === target) return;
+    cloth.parted += (target - cloth.parted) * (1 - Math.exp(-elapsed / PART.time));
+    if (Math.abs(target - cloth.parted) < 0.05) cloth.parted = target;
+    isParting = true;
+  });
+  return isParting || !!cloths.next || cloths.progress !== (opened === 'cloths' ? 1 : 0);
 };
 
 /* ---------- 자리 ---------- */
@@ -331,11 +342,11 @@ export const pickSample = ({name, id}) => {
   if (name === 'case') {
     chooseDiceColor(id);
     sounds.samplePicked();
+    parts.case.dice.find(die => die.id === id).picked = 0;
   } else {
     chooseFeltColor(id);
     sounds.clothPicked();
   }
-  parts[name][name === 'case' ? 'dice' : 'cloths'].find(sample => sample.id === id).picked = 0;
 };
 
 /* 아직 움직이는 것이 있으면 true */
@@ -353,7 +364,7 @@ export const moveSamples = elapsed => {
   approach(box, opened === 'case' ? 1 : 0, LID_TIME);
   if (wasOpen && !box.progress) sounds.lidClosed();
   moving = moveCloths(elapsed) || moving;
-  for (const sample of [...box.dice, ...cloths.cloths]) {
+  for (const sample of box.dice) {
     if (sample.picked === 1) continue;
     sample.picked = Math.min(1, sample.picked + elapsed / PICK_TIME);
     moving = true;

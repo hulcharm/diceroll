@@ -76,8 +76,8 @@ const replaceGeometry = (mesh, geometry) => {
 };
 
 /* ---------- 카메라 ---------- */
-/* progress: 물러난 정도(0..1). open을 향해 움직임. rise: 보관함이 드러나는 정도(0..1). pan: 화면을 왼쪽으로 옮긴 거리 */
-export const view = {open: false, progress: 0, rise: 0, pan: 0};
+/* progress: 물러난 정도(0..1). open을 향해 움직임. pan: 화면을 왼쪽으로 옮긴 거리 */
+export const view = {open: false, progress: 0, pan: 0};
 export const turnOf = () => TURN * easeInOut(view.progress);
 const tableSize = {width: 1, height: 1};
 let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0;
@@ -96,7 +96,7 @@ export const updateView = () => {
   if (view.progress === shownProgress && view.pan === shownPan) return;
   shownProgress = view.progress;
   shownPan = view.pan;
-  const t = easeInOut(view.progress), rise = Math.max(0, (t - 0.25) / 0.75), {width, height} = tableSize;
+  const t = easeInOut(view.progress), {width, height} = tableSize;
   const pulled = view.progress > 0, spread = pulled ? 1 : 2; // 가까이에서는 상자가 화면을 가득 채움
   placeCamera(t);
   walls.visible = boxShadow.visible = desk.visible = rack.visible = pulled;
@@ -104,7 +104,6 @@ export const updateView = () => {
   felt.scale.set((width + 0.4) * spread, (height + 0.4) * spread, 1);
   shadows.scale.set(width * spread, height * spread, 1);
   rack.position.y = rackY;
-  view.rise = rise;
   camera.updateMatrixWorld(true);
 };
 

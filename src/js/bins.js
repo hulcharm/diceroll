@@ -152,9 +152,9 @@ export const moveLids = elapsed => {
   return moving;
 };
 
-/* ---------- 떠오르기: 하나씩 조금 다른 때에 떠올라, 살짝 출렁이다 멈춤 ---------- */
-const FLOAT_TIME = 1900, STAGGER = [0, 70, 25, 95, 45, 110], SWAY = 0.034;
-let floatTime = 0, closedRise = 0; // 떠오르기 시작한 뒤의 시간(ms), 메뉴를 닫기 시작했을 때의 view.rise
+/* ---------- 떠오르기: 왼쪽부터 차례로 떠올라 살짝 출렁이다 멈추고, 들어갈 때도 왼쪽부터 내려감 ---------- */
+const FLOAT_TIME = 2050, STAGGER = 60, LEAVE_STAGGER = 0.15, SWAY = 0.034; // STAGGER는 ms, LEAVE_STAGGER는 메뉴가 닫히는 시간에 대한 비율
+let floatTime = 0, closedProgress = 0; // 떠오르기 시작한 뒤의 시간(ms), 메뉴를 닫기 시작했을 때의 view.progress
 const heightAt = time => { // 0은 화면 아래, 1은 제자리
   const t = Math.max(0, time) / 1000;
   return 1 - Math.exp(-7.5 * t) * Math.cos(7 * t);
@@ -163,28 +163,34 @@ const swayAt = time => {
   const t = Math.max(0, time - 260) / 1000, left = clamp((FLOAT_TIME - time) / 500, 0, 1);
   return SWAY * Math.exp(-1.7 * t) * Math.sin(6.2 * t) * left;
 };
-export const leaveBins = () => { closedRise = view.rise; };
+export const leaveBins = () => { closedProgress = view.progress; };
+/* i번째 보관함이 내려간 정도(0..1) */
+const leavingAt = i => {
+  const closed = closedProgress ? clamp(1 - view.progress / closedProgress, 0, 1) : 0;
+  return clamp(closed * (1 + LEAVE_STAGGER * (KINDS.length - 1)) - i * LEAVE_STAGGER, 0, 1) ** 2;
+};
 /* 아직 움직이고 있으면 true */
 export const floatBins = elapsed => {
   if (!view.progress) {
-    floatTime = closedRise = 0;
+    floatTime = closedProgress = 0;
     return false;
   }
   floatTime = prefersReducedMotion() ? FLOAT_TIME : Math.min(FLOAT_TIME, floatTime + elapsed);
-  const isStill = floatTime === FLOAT_TIME, leaving = closedRise ? clamp(1 - view.rise / closedRise, 0, 1) : 0;
+  const isStill = floatTime === FLOAT_TIME;
   KINDS.forEach((kind, i) => {
-    const time = floatTime - STAGGER[i], height = isStill ? 1 : heightAt(time) - leaving;
-    if (bins[kind]) bins[kind].group.position.y = (isStill ? 0 : swayAt(time)) - (1 - (isStill ? 1 - leaving : height)) * rack.userData.drop;
+    const time = floatTime - i * STAGGER, below = (isStill ? 0 : 1 - heightAt(time)) + leavingAt(i);
+    if (bins[kind]) bins[kind].group.position.y = (isStill ? 0 : swayAt(time)) - below * rack.userData.drop;
   });
   return !isStill;
 };
 /* 그림자는 출렁이지 않고 제자리에 짐 */
 export const shadeBins = () => {
   if (!view.progress || Object.keys(bins).length < KINDS.length) return;
-  const leaving = closedRise ? clamp(1 - view.rise / closedRise, 0, 1) : 0, scale = rack.scale.x;
-  placeShadows(KINDS.map(kind => {
+  const scale = rack.scale.x;
+  placeShadows(KINDS.map((kind, i) => {
     const {x, z} = binOf(kind).group.position;
-    return {center: rack.localToWorld(vec(x, HEIGHT * 0.4, z)), width: (WIDTH + 0.05) * scale, depth: (DEPTH + HEIGHT * 0.45) * scale};
-  }), clamp(heightAt(floatTime - 60), 0, 1) * (1 - leaving));
+    return {center: rack.localToWorld(vec(x, HEIGHT * 0.4, z)), width: (WIDTH + 0.05) * scale, depth: (DEPTH + HEIGHT * 0.45) * scale,
+      strength: clamp(heightAt(floatTime - i * STAGGER), 0, 1) * (1 - leavingAt(i)) ** 4};
+  }));
 };
 export const areLidsMoving = () => Object.values(bins).some(bin => bin.opened !== (bin.users ? 1 : 0));

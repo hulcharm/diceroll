@@ -13,14 +13,15 @@ import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
 import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} from './status.js';
 import {camera, canvas, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
-import {app, clamp, easeInOut, lerp} from './util.js';
+import {app, clamp, easeInOut, lerp, prefersReducedMotion} from './util.js';
 
-const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 420;
+const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 480, HOP_TIME = 420, HOP_HEIGHT = 1.5;
 
 export let sim = null;
 let rolling = false, settling = false; // settling: 굴림이 아니라 바닥에 내려앉는 중
 let unspentTime = 0; // 물리 계산으로 아직 쓰지 않은 시간
 let diceMoved = true;
+let hopped = 1; // 색이 바뀌어 한번 떴다가 내려오는 정도(0..1). 1이면 바닥에 있음
 const flights = []; // 상자와 보관함 사이를 날아가는 주사위
 
 export const isRolling = () => rolling;
@@ -37,10 +38,11 @@ const render = () => {
   if (diceMoved) {
     diceMoved = false;
     renderer.shadowMap.needsUpdate = true;
+    const hop = HOP_HEIGHT * Math.sin(Math.PI * hopped);
     for (const die of sim.dice) {
       if (die.flying) continue;
       const {x, y, z} = die.body.translation();
-      die.mesh.position.set(x, y, z);
+      die.mesh.position.set(x, y, z + hop);
       die.mesh.quaternion.copy(sim.rotationOf(die));
     }
   }
@@ -69,7 +71,8 @@ const drawFrame = now => {
   const elapsed = clamp(now - lastFrame, 0, 34);
   request = 0;
   lastFrame = now;
-  if (rolling || settling || flights.length) diceMoved = true;
+  if (rolling || settling || flights.length || hopped < 1) diceMoved = true;
+  moveHop(elapsed);
   const stopped = (rolling || settling) && stepPhysics(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed);
   updateView();
@@ -83,8 +86,21 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
+  const busy = hopped < 1 || rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
+};
+/* 모든 주사위가 함께 떴다가 내려옴. 겉보기만 움직이고 결과에는 영향이 없음 */
+export const hopDice = () => {
+  if (prefersReducedMotion() || rolling) return;
+  hopped = 0;
+  wake();
+};
+const moveHop = elapsed => {
+  if (hopped === 1) return;
+  hopped = Math.min(1, hopped + elapsed / HOP_TIME);
+  if (hopped < 1) return;
+  sim.dice.filter(die => !die.flying).slice(0, 3)
+    .forEach(({kind}, i) => sim.impacts.push({surface: 'floor', kind, speed: 0.4, slide: 0, side: 0, time: i * 0.012}));
 };
 /* 모두 멈췄으면 true */
 const stepPhysics = elapsed => {

@@ -1,5 +1,5 @@
 /* 상자를 누르고 미는 손짓. 평소에는 굴리고, 메뉴가 열렸을 때는 주사위를 꺼내고 넣음 */
-import {putBack, putBackAll, putBackOne, roll, sim, takeOut, wake} from './game.js';
+import {hopDice, putBack, putBackAll, putBackOne, roll, sim, takeOut, wake} from './game.js';
 import {openLogBook} from './menu.js';
 import {closeSample, openSample, openedSample, pickSample, sampleAt} from './samples.js';
 import {unlockSound} from './sound.js';
@@ -52,7 +52,10 @@ const hold = event => {
 };
 const tapSample = sample => {
   if (!sample) closeSample();
-  else if (sample.name === openedSample()) pickSample(sample);
+  else if (sample.name === openedSample()) {
+    pickSample(sample);
+    if (sample.name === 'case' && sample.id) hopDice();
+  }
   else {
     if (isUp('log-book') || isUp('rule-book')) app.dispatchEvent(new Event('putaway'));
     openSample(sample.name);

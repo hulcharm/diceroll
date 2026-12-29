@@ -94,10 +94,10 @@ const ON_DESK = {offset: [10, 24], margin: 0.3, opacity: 0.52}, ON_FLOOR = {offs
 const edgePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const createShadows = ({margin}, order, clippingPlanes) => {
   /* 비치는 재질로 하면 탁자보다 나중에 그려지므로, 섞는 방법만 직접 정함 */
-  const material = new THREE.MeshBasicMaterial({map: paintBlur(margin), blending: THREE.CustomBlending, depthWrite: false, clippingPlanes});
+  const map = paintBlur(margin);
   const geometry = new THREE.PlaneGeometry(1 + 2 * margin, 1 + 2 * margin);
   return Array.from({length: 6}, () => {
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({map, blending: THREE.CustomBlending, depthWrite: false, clippingPlanes}));
     mesh.renderOrder = order;
     desk.add(mesh);
     return mesh;
@@ -131,15 +131,15 @@ export const fitDesk = () => {
   layStrips(parts.floor, half * 1.8, [[edge + 30, FLOOR, '#767371'], [edge + 6.5, FLOOR, '#767371'], [edge + 1.2, FLOOR, '#afadac'], [edge - 8.5, FLOOR, '#fff'], [edge - far, FLOOR, '#fff']], parts.carpet);
   edgePlane.constant = -edge + 0.1;
 };
-/* boxes는 보관함의 {center, width, depth}. strength는 그림자의 짙기(0..1) */
-export const placeShadows = (boxes, strength) => {
+/* boxes는 보관함의 {center, width, depth, strength}. strength는 그림자의 짙기(0..1) */
+export const placeShadows = boxes => {
   if (!parts || !desk.visible) return;
   const {clientWidth, clientHeight} = canvas;
   for (const [meshes, {offset, opacity}, z] of [[parts.onDesk, ON_DESK, TOP], [parts.onFloor, ON_FLOOR, FLOOR]]) {
-    meshes[0].material.opacity = opacity * strength;
-    boxes.forEach(({center, width, depth}, i) => {
+    boxes.forEach(({center, width, depth, strength}, i) => {
       const at = toScreen(center, clientWidth, clientHeight), spot = lookedAt(at.x + offset[0], at.y + offset[1], z);
       const scale = camera.position.distanceTo(spot) / camera.position.distanceTo(center);
+      meshes[i].material.opacity = opacity * strength;
       meshes[i].position.copy(spot);
       meshes[i].rotation.z = turnOf();
       meshes[i].scale.set(width * scale, depth * scale, 1);
