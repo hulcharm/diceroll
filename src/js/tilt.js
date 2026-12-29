@@ -10,24 +10,41 @@ const SHAKING = 2.2, CALM_DOWN = 220; // 이보다 세게 움직이는 동안(m/
 const NOTICEABLE = 0.25 * RADIAN; // 이보다 적게 기울면 화면을 다시 그리지 않음
 const LOWEST_LIGHT = 48 * RADIAN; // 광원이 이보다 눕지 않게 해, 그림자가 지나치게 길어지는 것을 막음
 const POSTURE = {limit: 35 * RADIAN, patience: 1200, time: 900}; // 이보다 크게 기운 채로 있으면 자세를 바꾼 것으로 보고 천천히 맞춤
-const SWAY = {most: 5 * RADIAN, gain: 0.4}; // 메뉴에서 고개를 돌리는 각도의 한계와, 기울인 각도에 대한 비율
+/* 메뉴에서 고개를 돌리는 각도의 한계(most)와, 기울인 각도에 대한 비율(gain). 손의 떨림은 더 오래 걸러(smoothing) 여유(slack)만큼은 무시하고,
+   still보다 적게 움직인 채로 patience(ms)가 지나면 그 자세를 가운데로 삼음 */
+const SWAY = {most: 5 * RADIAN, gain: 0.32, smoothing: 260, slack: 1.5 * RADIAN, still: 4 * RADIAN, patience: 3000, time: 900, step: 0.04 * RADIAN};
 
 export const sunlight = SUN.clone(); // 지금 햇빛이 오는 쪽. 굴리는 상자에만 쓰고, 책상의 그림자는 늘 SUN을 따름
 export const roomTurn = new THREE.Matrix3(); // 처음 자세에서 본 방을 지금 화면에 맞추는 회전
 export const sway = {x: 0, y: 0}; // 고개를 오른쪽과 위쪽으로 돌린 각도
 
-let up = null, posture = null, menuPosture = null; // 중력의 반대쪽: 지금, 광원의 기준, 시야의 기준
+let up = null, posture = null; // 중력의 반대쪽: 지금과, 광원의 기준
+const look = {up: null, steady: null, posture: null, rest: null, stillTime: 0, isOn: false, menu: 0}; // 시야: 떨림을 거른 지금, 여유를 뺀 지금, 기준, 가만히 있는지 볼 기준
 let lastRead = 0, lastShaken = -Infinity, awayTime = 0, isAdjusting = false;
 const room = new THREE.Quaternion(), target = new THREE.Quaternion(), matrix = new THREE.Matrix4(), IDENTITY = new THREE.Quaternion();
 const tilt = {onChange: () => {}};
 export const onTilt = callback => { tilt.onChange = callback; };
 
 const approach = (elapsed, time) => 1 - Math.exp(-elapsed / time);
-const swayTarget = isLooking => {
-  if (!isLooking || !up || prefersReducedMotion()) return {x: 0, y: 0};
-  menuPosture ||= up.clone();
+/* 시야가 따라갈 자세를 새로 정함 */
+const readLook = elapsed => {
+  look.up.lerp(up, approach(elapsed, SWAY.smoothing)).normalize();
+  const gap = look.up.angleTo(look.steady);
+  if (gap > SWAY.slack) look.steady.lerp(look.up, 1 - SWAY.slack / gap).normalize(); // 여유를 넘은 만큼만 끌려감
+  if (look.up.angleTo(look.rest) > SWAY.still) {
+    look.rest.copy(look.up);
+    look.stillTime = 0;
+  } else look.stillTime += elapsed;
+  if (look.stillTime > SWAY.patience) look.posture.lerp(look.steady, approach(elapsed, SWAY.time)).normalize();
+};
+const startLook = () => {
+  for (const key of ['up', 'steady', 'posture', 'rest']) look[key] = up.clone();
+  look.stillTime = 0;
+};
+const swayTarget = () => {
+  if (!look.isOn || !look.up || prefersReducedMotion()) return {x: 0, y: 0};
   /* 오른쪽을 들어 올리면 화면은 오른쪽을, 위쪽을 들어 올리면 위쪽을 향함 */
-  const facing = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(menuPosture, up));
+  const facing = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(look.posture, look.steady));
   const angle = Math.acos(clamp(facing.z, -1, 1)), across = Math.hypot(facing.x, facing.y) || 1;
   const turned = SWAY.most * Math.tanh(angle * SWAY.gain / SWAY.most);
   return {x: facing.x / across * turned, y: facing.y / across * turned};
@@ -53,17 +70,20 @@ export const readTilt = (gravity, shaking) => {
     if (away < RADIAN) isAdjusting = false;
   }
   target.setFromUnitVectors(posture, up);
-  if (target.angleTo(shown.light) > NOTICEABLE || up.angleTo(shown.up) > NOTICEABLE) {
-    shown.light.copy(target);
-    shown.up.copy(up);
-    tilt.onChange();
+  if (look.isOn) {
+    if (look.up) readLook(elapsed); else startLook();
   }
+  const {x, y} = swayTarget(), hasTurned = Math.hypot(x - shown.sway.x, y - shown.sway.y) > SWAY.step;
+  if (!hasTurned && (look.menu === 1 || target.angleTo(shown.light) <= NOTICEABLE)) return; // 메뉴에서는 빛이 움직이지 않음
+  shown.light.copy(target);
+  shown.sway = {x, y};
+  tilt.onChange();
 };
-const shown = {light: new THREE.Quaternion(), up: vec(0, 0, 1)}; // 마지막으로 다시 그리게 했을 때의 기울기
+const shown = {light: new THREE.Quaternion(), sway: {x: 0, y: 0}}; // 마지막으로 다시 그리게 했을 때의 기울기
 /* 센서를 껐을 때. 빛과 시야가 처음 자리로 돌아감 */
 export const forgetTilt = () => {
   if (!up) return;
-  up = posture = menuPosture = null;
+  up = posture = look.up = null;
   awayTime = 0;
   isAdjusting = false;
   shown.light.copy(target.copy(IDENTITY));
@@ -72,8 +92,9 @@ export const forgetTilt = () => {
 
 /* 한 프레임만큼 따라감. menu는 메뉴가 열린 정도(0..1)로, 열수록 빛은 책상의 햇빛과 같아짐. isLooking이면 시야를 움직임 */
 export const moveTilt = (elapsed, menu, isLooking) => {
-  const share = approach(elapsed, EASING), wanted = swayTarget(isLooking);
-  if (!isLooking && Math.hypot(sway.x, sway.y) < 1e-4) menuPosture = null; // 다시 볼 때는 그때의 자세가 기준
+  if (!isLooking) look.up = null; // 다시 볼 때는 그때의 자세가 기준
+  Object.assign(look, {menu, isOn: isLooking});
+  const share = approach(elapsed, EASING), wanted = swayTarget();
   const swayLeft = Math.hypot(wanted.x - sway.x, wanted.y - sway.y), swayMoving = swayLeft > 2e-4;
   sway.x = swayMoving ? sway.x + (wanted.x - sway.x) * share : wanted.x;
   sway.y = swayMoving ? sway.y + (wanted.y - sway.y) * share : wanted.y;
