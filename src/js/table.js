@@ -1,7 +1,8 @@
 /* 책상 위의 굴리는 상자와 카메라. 메뉴를 열면 카메라가 물러나 비스듬히 보고, 상자의 벽과 보관함이 나타남 */
 import {clothMapOf, fitClothMap, tintOf} from './cloth.js';
 import {vec} from './geometry.js';
-import {SUN, deskShadow} from './shadow.js';
+import {deskShadow} from './shadow.js';
+import {sunlight, sway} from './tilt.js';
 import {$, clamp, easeInOut, lerp} from './util.js';
 
 const PIXELS_PER_MM = 6.02; // 아이폰의 460ppi, 3배 화면
@@ -35,7 +36,7 @@ const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial());
 const shadows = new THREE.Mesh(plane(), new THREE.ShadowMaterial({opacity: 0.38}));
 const walls = new THREE.Mesh(undefined, [matte('#fff', 0.75), matte('#fff', 0.95)]);
 const boxShadow = new THREE.Mesh(undefined, deskShadow);
-sun.position.copy(SUN);
+sun.position.copy(sunlight);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -0.001;
@@ -43,6 +44,12 @@ shadows.receiveShadow = true;
 shadows.position.z = 0.004;
 boxShadow.position.set(0.28, -0.34, -0.36);
 scene.add(camera, desk, new THREE.AmbientLight('#fff', 0.55), sun, sun.target, felt, shadows, walls, boxShadow);
+
+/* 햇빛이 기울기를 따라 움직였을 때 */
+export const followSunlight = () => {
+  sun.position.copy(sunlight);
+  renderer.shadowMap.needsUpdate = true;
+};
 
 export const setCloth = cloth => {
   const {side, rim} = cloth, isFirst = !felt.material.map;
@@ -86,25 +93,32 @@ const replaceGeometry = (mesh, geometry) => {
 export const view = {open: false, progress: 0, pan: 0};
 export const turnOf = () => TURN * easeInOut(view.progress);
 const tableSize = {width: 1, height: 1};
-let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0;
+let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0, shownSway = {x: 0, y: 0};
 const pulledBack = {distance: 1, x: 0, y: 0};
 
-const placeCamera = t => {
+/* {x, y}는 상자의 가운데를 축으로 시야가 더 도는 각도 */
+const placeCamera = (t, {x: swayX, y: swayY} = {x: 0, y: 0}) => {
   const tilt = TILT * t, turn = TURN * t, distance = lerp(closeDistance, pulledBack.distance, t);
   const x = pulledBack.x * t, y = pulledBack.y * t, aside = Math.sin(tilt) * distance;
   camera.position.set(x + Math.sin(turn) * aside, y - Math.cos(turn) * aside, Math.cos(tilt) * distance);
   camera.up.set(-Math.sin(turn), Math.cos(turn), 0);
   camera.lookAt(x, y, 0);
+  if (swayX || swayY) {
+    camera.translateX(Math.tan(swayX) * distance);
+    camera.translateY(Math.tan(swayY) * distance);
+    camera.lookAt(x, y, 0);
+  }
   camera.translateX(-view.pan);
   camera.updateWorldMatrix(false, false);
 };
 export const updateView = () => {
-  if (view.progress === shownProgress && view.pan === shownPan) return;
+  if (view.progress === shownProgress && view.pan === shownPan && sway.x === shownSway.x && sway.y === shownSway.y) return;
   shownProgress = view.progress;
   shownPan = view.pan;
+  shownSway = {...sway};
   const t = easeInOut(view.progress), {width, height} = tableSize;
   const pulled = view.progress > 0, spread = pulled ? 1 : 2; // 가까이에서는 상자가 화면을 가득 채움
-  placeCamera(t);
+  placeCamera(t, {x: sway.x * t, y: sway.y * t});
   walls.visible = boxShadow.visible = desk.visible = rack.visible = pulled;
   walls.scale.z = clamp(t / 0.35, 0.01, 1);
   felt.scale.set((width + 0.4) * spread, (height + 0.4) * spread, 1);

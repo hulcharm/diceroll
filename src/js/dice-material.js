@@ -1,7 +1,7 @@
 /* 주사위의 재질. 무늬는 주사위 속까지 이어진 입체 무늬이고, 비치는 재질은 눈길이 속을 지나 닿는 뒷면을 계산함 */
 import {CLOTH_TILE, clothMapOf, tintOf} from './cloth.js';
 import {shapeOf} from './geometry.js';
-import {SUN} from './shadow.js';
+import {roomTurn, sunlight} from './tilt.js';
 
 /* 이어지는 3차원 잡음. 화소마다 계산하지 않고 이 그림에서 읽음 */
 const NOISE_SIZE = 32;
@@ -24,7 +24,7 @@ float shadeAt(vec3 p, vec3 center, float radius) {
 }
 float gatheredAt(vec3 p, vec3 center, float radius) {
   vec3 L = normalize(sun);
-  vec2 away = -normalize(L.xy), q = p.xy - center.xy + L.xy / L.z * (center.z - p.z) - away * radius * .1;
+  vec2 away = -normalize(L.xy + 1e-4), q = p.xy - center.xy + L.xy / L.z * (center.z - p.z) - away * radius * .1;
   q = vec2(dot(q, away) * .72, dot(q, vec2(-away.y, away.x))) / radius;
   return exp(-dot(q, q) * 6.) * shadeAt(p, center, radius);
 }`;
@@ -67,6 +67,7 @@ uniform sampler3D noise;
 uniform vec4 planes[20];
 uniform int planeCount;
 uniform vec3 clothTint, body, second, third, ink, edge, sun, floorColor;
+uniform mat3 roomTurn; // 휴대폰이 기운 만큼 방을 돌림
 uniform float inkMetal, metal, roughness, density, size, reach;
 
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -82,7 +83,7 @@ vec3 room(vec3 d, float blur) {
   float toSun = dot(d, L), soft = .02 + blur * .7;
   vec2 q = abs(vec2(dot(d, X), dot(d, Y)) / max(toSun, .05));
   float window = toSun > 0. ? smoothstep(.42 + soft, .42 - soft, q.x) * smoothstep(.55 + soft, .55 - soft, q.y) * (1. - .75 * smoothstep(.03 + blur, 0., q.x) * (1. - blur)) : 0.;
-  float strip = smoothstep(.12 + soft, .12 - soft, abs(dot(d, normalize(vec3(.75, -.45, .5))) - .86));
+  float strip = smoothstep(.12 + soft, .12 - soft, abs(dot(d, roomTurn * normalize(vec3(.75, -.45, .5))) - .86));
   return color + window * vec3(1.9, 1.85, 1.75) * (1. - .55 * blur) + strip * .35 * (1. - blur);
 }
 /* 속에 박힌 반짝이. 깊이가 다른 네 겹 */
@@ -220,7 +221,7 @@ void main() {
     vec3 place = (vWorld - vCenter) / (reach * scale);
     float flatness = 0.;
     for (int i = 0; i < 20; i++) { if (i >= planeCount) break; flatness = max(flatness, dot(n, planes[i].xyz)); }
-    float lamps = GLINT(L, .972, .99) * mix(.3, 1., shadow) + .9 * GLINT(vec3(.62, -.42, .66), .98, .994) + .6 * GLINT(vec3(-.62, -.5, .6), .984, .995);
+    float lamps = GLINT(L, .972, .99) * mix(.3, 1., shadow) + .9 * GLINT(roomTurn * vec3(.62, -.42, .66), .98, .994) + .6 * GLINT(roomTurn * vec3(-.62, -.5, .6), .984, .995);
     lamps *= mix(1., .12, smoothstep(.99, .9995, flatness)); // 넓은 면이 통째로 하얘져 숫자를 가리지 않게 함
     glow += (1. - inked) * lamps * GLOSS * mix(vec3(1.), color + .6, shine);
   #endif
@@ -251,7 +252,7 @@ export const createDieMaterial = (kind, style, numbers) => {
     lights: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-      numbers: {value: numbers}, noise: {value: noise}, sun: {value: SUN}, ...floor,
+      numbers: {value: numbers}, noise: {value: noise}, sun: {value: sunlight}, roomTurn: {value: roomTurn}, ...floor,
       planes: {value: Array.from({length: 20}, (_, i) => faces[i] ? new THREE.Vector4(...faces[i].normal.toArray(), faces[i].distance) : new THREE.Vector4())},
       planeCount: {value: faces.length}, size: {value: height}, reach: {value: reachOf(kind)},
       body: color(style.body), second: color(style.second), third: color(style.third), ink: color(style.ink), edge: color(style.edge),
@@ -264,7 +265,7 @@ export const createDieMaterial = (kind, style, numbers) => {
 const glowSquare = new THREE.PlaneGeometry(1, 1);
 const glowMaterial = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, visible: false,
-  uniforms: {sun: {value: SUN}, tint: {value: new THREE.Color()}, ...floor},
+  uniforms: {sun: {value: sunlight}, tint: {value: new THREE.Color()}, ...floor},
   vertexShader: `
 uniform vec3 sun;
 varying vec3 vWorld, vCenter;

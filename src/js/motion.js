@@ -1,7 +1,9 @@
-/* 휴대폰을 흔들어 굴리기. 센서를 쓰려면 브라우저마다 다른 허락을 받아야 함 */
+/* 휴대폰을 흔들어 굴리고, 기울기를 읽음. 센서를 쓰려면 브라우저마다 다른 허락을 받아야 함 */
 import {isRolling, roll, showIdleText} from './game.js';
+import {vec} from './geometry.js';
 import {save, state} from './state.js';
 import {flashAlert} from './status.js';
+import {forgetTilt, readTilt} from './tilt.js';
 import {$, setPressed} from './util.js';
 
 const WEAKEST = 6, STRONGEST = 45; // 흔들기로 보는 가속도(m/s²)
@@ -38,22 +40,25 @@ const readShake = event => {
     showIdleText();
   }
   const size = Math.hypot(acceleration.x, acceleration.y, acceleration.z);
-  if (!enabled || size < WEAKEST) return;
-
+  if (!enabled) return;
   // 주사위가 관성으로 쏠리는 방향. iOS는 다른 브라우저와 부호가 반대
   const sign = isIOS ? 1 : -1, angle = -(screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
-  const deviceX = acceleration.x * sign, deviceY = acceleration.y * sign;
-  const x = deviceX * Math.cos(angle) - deviceY * Math.sin(angle), y = deviceX * Math.sin(angle) + deviceY * Math.cos(angle);
+  const toScreen = ({x, y, z}) => vec(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z).multiplyScalar(sign);
+  const gravity = event.accelerationIncludingGravity;
+  if (Number.isFinite(gravity?.x)) readTilt(toScreen(gravity).negate(), size);
+  if (size < WEAKEST) return;
+  const {x, y, z} = toScreen(acceleration);
   const strength = (size - WEAKEST) / (STRONGEST - WEAKEST), time = performance.now();
   const turnedBack = x * lastShake.x + y * lastShake.y < 0;
   if (time - lastShake.time <= (turnedBack ? 70 : 140) && strength <= lastShake.strength + 0.2) return;
   lastShake = {time, strength, x, y};
-  roll({x, y, z: acceleration.z * sign}, strength);
+  roll({x, y, z}, strength);
 };
 
 /* ---------- 켜고 끄기 ---------- */
 const setEnabled = on => {
   enabled = on;
+  if (!on) forgetTilt();
   setPressed('shake-button', on);
 };
 const turnOff = message => {

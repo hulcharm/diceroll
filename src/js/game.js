@@ -13,8 +13,9 @@ import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
 import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} from './status.js';
-import {camera, canvas, drawScene, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
-import {app, clamp, easeInOut, lerp, prefersReducedMotion} from './util.js';
+import {camera, canvas, drawScene, fitTable, followSunlight, measureTable, rack, renderer, scene, updateView, view} from './table.js';
+import {moveTilt, onTilt} from './tilt.js';
+import {app, clamp, easeInOut, isUp, lerp, prefersReducedMotion} from './util.js';
 
 const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 480, HOP_TIME = 260, HOP_HEIGHT = 0.55; // 뜨는 정도는 견본의 주사위와 같음
 
@@ -77,6 +78,9 @@ const drawFrame = now => {
   moveHop(elapsed);
   const stopped = (rolling || settling) && stepPhysics(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed), notesMoving = moveNotes(elapsed);
+  const isReading = isUp('log-book') || isUp('rule-book');
+  const {isMoving: tiltMoving, hasLightMoved} = moveTilt(elapsed, easeInOut(view.progress), view.open && !isReading);
+  if (hasLightMoved) followSunlight();
   updateView();
   const binsMoving = floatBins(elapsed);
   moveFlights(elapsed);
@@ -88,9 +92,10 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = hopped < 1 || rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || notesMoving || flights.length || areLidsMoving();
+  const busy = hopped < 1 || rolling || settling || viewMoving || tiltMoving || binsMoving || lidsMoving || samplesMoving || notesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
 };
+onTilt(() => { if (sim) wake(); });
 /* 모든 주사위가 함께 떴다가 내려옴. 겉보기만 움직이고 결과에는 영향이 없음 */
 export const hopDice = () => {
   if (prefersReducedMotion() || rolling) return;
