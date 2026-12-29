@@ -1,10 +1,11 @@
 /* 상자를 누르고 미는 손짓. 평소에는 굴리고, 메뉴가 열렸을 때는 주사위를 꺼내고 넣음 */
-import {putBack, putBackAll, putBackOne, roll, sim, takeOut} from './game.js';
+import {putBack, putBackAll, putBackOne, roll, sim, takeOut, wake} from './game.js';
 import {openLogBook} from './menu.js';
+import {closeSample, openSample, openedSample, pickSample, sampleAt} from './samples.js';
 import {unlockSound} from './sound.js';
 import {isResultShown} from './status.js';
 import {camera, canvas, rack, screenSpeed, toScreen, view} from './table.js';
-import {$, app} from './util.js';
+import {$, app, isUp} from './util.js';
 
 const isEditing = () => app.classList.contains('editing');
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -28,11 +29,19 @@ const nearestDie = (x, y, width, height) => {
   }
   return nearest;
 };
+const aim = event => {
+  const {left, top, width, height} = canvas.getBoundingClientRect(), x = event.clientX - left, y = event.clientY - top;
+  raycaster.setFromCamera({x: x / width * 2 - 1, y: 1 - y / height * 2}, camera);
+  return {x, y, width, height};
+};
 const hold = event => {
   releaseHeld();
   if (view.progress < 0.98) return;
-  const {left, top, width, height} = canvas.getBoundingClientRect(), x = event.clientX - left, y = event.clientY - top;
-  raycaster.setFromCamera({x: x / width * 2 - 1, y: 1 - y / height * 2}, camera);
+  const {x, y, width, height} = aim(event), sample = sampleAt(x, y, raycaster);
+  if (sample || openedSample()) { // 색 견본이 열려 있으면 다른 곳을 눌러 닫기만 함
+    held = {start: pointOf(event), sample, isSample: true};
+    return;
+  }
   const kind = raycaster.intersectObjects(rack.children, true)[0]?.object.userData.kind;
   const isRight = event.button === 2 || event.button === 0 && event.ctrlKey; // 맥에서는 control을 누른 채 눌러도 오른쪽 버튼
   held = {start: pointOf(event), kind, isRight, die: kind ? null : nearestDie(x, y, width, height)};
@@ -41,11 +50,21 @@ const hold = event => {
     putBackAll(kind);
   }, LONG_PRESS);
 };
+const tapSample = sample => {
+  if (!sample) closeSample();
+  else if (sample.name === openedSample()) pickSample(sample);
+  else {
+    if (isUp('log-book') || isUp('rule-book')) app.dispatchEvent(new Event('putaway'));
+    openSample(sample.name);
+  }
+  wake();
+};
 const release = event => {
   const released = held;
   releaseHeld();
   if (!released || distance(released.start, pointOf(event)) > 14) return;
-  if (released.kind) (released.isRight ? putBackOne : takeOut)(released.kind);
+  if (released.isSample) tapSample(released.sample);
+  else if (released.kind) (released.isRight ? putBackOne : takeOut)(released.kind);
   else if (released.die) putBack(released.die);
 };
 
@@ -110,7 +129,8 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('pointermove', event => {
   const point = pointOf(event);
   if (!pressed) {
-    canvas.style.cursor = isOnResult(point) ? 'pointer' : '';
+    const isOnSample = view.open && !held && (({x, y}) => sampleAt(x, y, raycaster))(aim(event));
+    canvas.style.cursor = isOnResult(point) || isOnSample ? 'pointer' : '';
     return;
   }
   if (!event.isPrimary) return;

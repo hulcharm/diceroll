@@ -4,7 +4,7 @@ import {createDieMesh, numberFont} from './dice-mesh.js';
 import {random, rotationShowing, shapeOf, vec} from './geometry.js';
 import {sounds} from './sound.js';
 import {camera, createSlab, matte, rack, renderer, scene} from './table.js';
-import {clamp, createCanvas, easeInOut, gradient} from './util.js';
+import {clamp, createCanvas, easeInOut, freeCanvas, gradient} from './util.js';
 
 const WIDTH = 0.6, DEPTH = 0.5, HEIGHT = 0.46;
 const LID_TIME = 170, LID_ANGLE = 1.05;
@@ -12,10 +12,13 @@ const TEXTURE = 360;
 
 const plastic = {side: matte('#d0d4d8', 0.35), inner: matte('#8d9296', 0.6), lid: matte('#dadee1', 0.3)};
 const bins = {}; // 종류마다 {group, lid, opened: 0..1, users: 드나드는 주사위 수, clicks: 닫힐 때 소리를 낼지}
-let parts = null;
+let parts = null, diceColor = null;
 
+/* 뿌옇게 비치는 주사위들의 자리 */
+const scatterDice = () => Array.from({length: 48}, () => ({x: (random() - 0.5) * 22, y: (random() - 0.5) * 18, hasInk: random() < 0.4}));
+const rgbOf = color => new THREE.Color(color).toArray().map(value => Math.round(value * 255)).join();
 /* 속이 뿌옇게 비치는 플라스틱. fill은 주사위가 차 있는 높이(0..1) */
-const paintHaze = (width, height, fill) => {
+const paintHaze = (width, height, fill, spots) => {
   const h = Math.round(TEXTURE * height / width), [canvas, c] = createCanvas(TEXTURE, h, 1);
   const blob = (x, y, radius, color, alpha) => {
     const fade = c.createRadialGradient(x, y, 0, x, y, radius);
@@ -29,9 +32,9 @@ const paintHaze = (width, height, fill) => {
     c.fillStyle = gradient(c, [0, h * (1 - fill) - 20, 0, h], [[0, 'rgba(150,152,155,0)'], [0.25, 'rgba(150,153,158,.38)'], [1, 'rgba(142,145,150,.46)']]);
     c.fillRect(0, 0, TEXTURE, h);
     for (let row = 0; row * 52 < h * fill + 20; row++) for (let i = -1; i < 7; i++) {
-      const x = i * 62 + (row % 2) * 31 + (random() - 0.5) * 22, y = h - 14 - row * 50 + (random() - 0.5) * 18;
-      blob(x, y, 40, '252,246,232', 0.62);
-      if (random() < 0.4) blob(x, y, 22, '150,95,100', 0.1);
+      const spot = spots[(row * 8 + i + 1) % spots.length], x = i * 62 + (row % 2) * 31 + spot.x, y = h - 14 - row * 50 + spot.y;
+      blob(x, y, 40, rgbOf(diceColor.body), 0.62);
+      if (spot.hasInk) blob(x, y, 22, rgbOf(diceColor.ink), 0.08);
     }
   } else for (let i = 0; i < 16; i++) blob(random() * TEXTURE, random() * h, 48, '248,242,230', 0.2);
   c.fillStyle = gradient(c, [0, 0, 250, h], [[0, 'rgba(255,255,255,.4)'], [0.45, 'rgba(255,255,255,.05)'], [1, 'rgba(255,255,255,0)']]);
@@ -71,6 +74,22 @@ const createParts = () => ({ // 여섯 개가 같은 모양을 나눠 씀
   lidHaze: textured(paintHaze(WIDTH, DEPTH, 0)[0]),
 });
 
+const paintFront = (kind, spots) => {
+  const [canvas, c] = paintHaze(WIDTH, HEIGHT, 0.72, spots);
+  paintLabel(c, kind, canvas.height);
+  return canvas;
+};
+/* 비치는 주사위의 색을 바꿈 */
+export const paintBins = color => {
+  diceColor = color;
+  for (const [kind, {front, spots}] of Object.entries(bins)) {
+    const {map} = front.material;
+    freeCanvas(map.image);
+    map.image = paintFront(kind, spots);
+    map.needsUpdate = true;
+  }
+};
+
 const createBin = kind => {
   parts ||= createParts();
   const group = new THREE.Group(), lid = new THREE.Group(), offset = KINDS.indexOf(kind) - 2.5;
@@ -83,9 +102,8 @@ const createBin = kind => {
   group.rotation.set(0.62, offset * 0.075, 0, 'YXZ');
   add(group, new THREE.Mesh(parts.body, [plastic.side, plastic.inner]), 0, 0, 0);
   add(group, new THREE.Mesh(parts.floor, plastic.inner), 0, 0.01, 0);
-  const [canvas, c] = paintHaze(WIDTH, HEIGHT, 0.72);
-  paintLabel(c, kind, canvas.height);
-  add(group, new THREE.Mesh(parts.front, textured(canvas)), 0, HEIGHT / 2, DEPTH / 2 + 0.002);
+  const spots = scatterDice();
+  const front = add(group, new THREE.Mesh(parts.front, textured(paintFront(kind, spots))), 0, HEIGHT / 2, DEPTH / 2 + 0.002);
 
   add(group, lid, 0, HEIGHT, DEPTH / 2); // 경첩은 앞쪽. 굴리는 상자 쪽이 열려 속이 보이지 않음
   add(lid, new THREE.Mesh(parts.lid, plastic.lid), 0, 0, -DEPTH / 2);
@@ -98,7 +116,7 @@ const createBin = kind => {
 
   group.traverse(object => { object.userData.kind = kind; });
   rack.add(group);
-  return {group, lid, opened: 0, users: 0, clicks: false};
+  return {group, lid, front, spots, opened: 0, users: 0, clicks: false};
 };
 export const binOf = kind => bins[kind] ||= createBin(kind);
 export const buildBins = () => KINDS.forEach(binOf);

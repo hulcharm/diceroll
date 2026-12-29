@@ -8,7 +8,7 @@ const FIELD_OF_VIEW = 30, HALF_VIEW = Math.tan(FIELD_OF_VIEW / 2 * Math.PI / 180
 const TILT = 17 * Math.PI / 180, TURN = 11 * Math.PI / 180; // 물러났을 때 기울고 도는 각도
 const RACK_DISTANCE = 14, RACK_WIDTH = 4.02;
 const MENU_HEIGHT = 91; // 보관함 가운데에서 화면 아래까지(px)
-const BOX = {rim: 0.95, corner: 0.55, bottom: -0.35, top: 1.7};
+export const BOX = {rim: 0.95, corner: 0.55, bottom: -0.35, top: 1.7};
 
 export const canvas = $('tray');
 export const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
@@ -26,9 +26,9 @@ camera.add(rack);
 export const matte = (color, roughness) => new THREE.MeshStandardMaterial({color, roughness});
 const plane = () => new THREE.PlaneGeometry(1, 1);
 const sun = new THREE.DirectionalLight('#fff', 0.75);
-const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({color: '#7d2230'}));
+const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial());
 const shadows = new THREE.Mesh(plane(), new THREE.ShadowMaterial({opacity: 0.38}));
-const walls = new THREE.Mesh(undefined, [matte('#57141f', 0.75), matte('#5e1824', 0.95)]);
+const walls = new THREE.Mesh(undefined, [matte('#fff', 0.75), matte('#fff', 0.95)]);
 const boxShadow = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({color: '#3d2a1c'}));
 sun.position.set(-6.4, 8.6, 18.6);
 sun.castShadow = true;
@@ -39,8 +39,14 @@ shadows.position.z = 0.004;
 boxShadow.position.set(0.28, -0.34, -0.36);
 scene.add(camera, new THREE.AmbientLight('#fff', 0.55), sun, sun.target, felt, shadows, walls, boxShadow);
 
+export const setFeltColor = ({floor, side, rim}) => {
+  felt.material.color.set(floor);
+  walls.material[0].color.set(side);
+  walls.material[1].color.set(rim);
+};
+
 /* ---------- 모서리를 둥글린 판 ---------- */
-const traceRoundRect = (path, width, height, radius) => {
+export const traceRoundRect = (path, width, height, radius) => {
   const x = width / 2, y = height / 2;
   path.moveTo(-x + radius, -y);
   path.lineTo(x - radius, -y);
@@ -67,9 +73,10 @@ const replaceGeometry = (mesh, geometry) => {
 };
 
 /* ---------- 카메라 ---------- */
-export const view = {open: false, progress: 0}; // progress: 물러난 정도(0..1). open을 향해 움직임
+/* progress: 물러난 정도(0..1). open을 향해 움직임. pan: 화면을 왼쪽으로 옮긴 거리 */
+export const view = {open: false, progress: 0, pan: 0};
 const tableSize = {width: 1, height: 1};
-let closeDistance = 1, rackY = 0, rackDrop = 0, shownProgress = -1;
+let closeDistance = 1, rackY = 0, rackDrop = 0, shownProgress = -1, shownPan = 0;
 const pulledBack = {distance: 1, x: 0, y: 0};
 
 const placeCamera = t => {
@@ -78,11 +85,13 @@ const placeCamera = t => {
   camera.position.set(x + Math.sin(turn) * aside, y - Math.cos(turn) * aside, Math.cos(tilt) * distance);
   camera.up.set(-Math.sin(turn), Math.cos(turn), 0);
   camera.lookAt(x, y, 0);
+  camera.translateX(-view.pan);
   camera.updateWorldMatrix(false, false);
 };
 export const updateView = () => {
-  if (view.progress === shownProgress) return;
+  if (view.progress === shownProgress && view.pan === shownPan) return;
   shownProgress = view.progress;
+  shownPan = view.pan;
   const t = easeInOut(view.progress), rise = Math.max(0, (t - 0.25) / 0.75), {width, height} = tableSize;
   const pulled = view.progress > 0, spread = pulled ? 1 : 2; // 가까이에서는 상자가 화면을 가득 채움
   placeCamera(t);
@@ -96,6 +105,7 @@ export const updateView = () => {
 };
 
 /* ---------- 화면 크기에 맞추기 ---------- */
+export const pixelsToUnits = distance => 2 * distance * HALF_VIEW / canvas.clientHeight; // 카메라에서 distance만큼 떨어진 곳에서 1px의 길이
 export const measureTable = () => {
   tableSize.width = canvas.clientWidth / PIXELS_PER_UNIT;
   tableSize.height = canvas.clientHeight / PIXELS_PER_UNIT;
@@ -126,6 +136,16 @@ export const fitTable = () => {
   rackDrop = (MENU_HEIGHT + 0.3 * rackPixels) / pixelsPerUnit; // 화면 아래로 완전히 나가는 거리
   fitPulledBack(width, height, {left: 8, right: width - 8, top: 14, bottom: height - MENU_HEIGHT - 0.2 * rackPixels - 5});
   shownProgress = -1;
+};
+/* 다 물러나고 옆으로는 옮기지 않은 카메라로 볼 때의 값을 잼 */
+export const measurePulledBack = measure => {
+  const {pan} = view;
+  view.pan = 0;
+  placeCamera(1);
+  const measured = measure();
+  view.pan = pan;
+  shownProgress = -1;
+  return measured;
 };
 /* 물러났을 때 상자가 보관함 위의 자리(area, px)에 꼭 맞게 보이는 거리와 중심을 찾음 */
 const fitPulledBack = (width, height, area) => {

@@ -6,6 +6,7 @@ import {random, vec} from './geometry.js';
 import {addRecord, nextNumber} from './log-book.js';
 import {DiceSim, STEP, TIME_SCALE} from './physics.js';
 import {countsFor, parseRules} from './rules.js';
+import {fitSamples, moveSamples} from './samples.js';
 import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
@@ -48,6 +49,7 @@ export const resizeTable = () => {
   const isHidden = !canvas.clientWidth || !canvas.clientHeight;
   if (isHidden || !sim || app.classList.contains('editing')) return; // 자판 때문에 화면이 줄어도 상자는 그대로 둠
   fitTable();
+  fitSamples();
   const {width, height} = measureTable();
   sim.setBox(width, height);
   diceMoved = true;
@@ -66,7 +68,7 @@ const drawFrame = now => {
   lastFrame = now;
   if (rolling || settling || flights.length) diceMoved = true;
   const stopped = (rolling || settling) && stepPhysics(elapsed);
-  const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed);
+  const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed);
   updateView();
   moveFlights(elapsed);
   sounds.diceHit(sim.impacts);
@@ -77,7 +79,7 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = rolling || settling || viewMoving || lidsMoving || flights.length || areLidsMoving();
+  const busy = rolling || settling || viewMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
 };
 /* 모두 멈췄으면 true */

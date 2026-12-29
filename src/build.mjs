@@ -13,7 +13,8 @@ const bundle = async entry => {
 };
 
 const page = readFileSync(path('index.html'), 'utf8').replace(/>\s+</g, '><');
-const html = page
-  .replace('<!-- style.css -->', `<style>${await bundle('style.css')}</style>`)
-  .replace('<!-- main.js -->', `<script type="module">${await bundle(process.argv[3] || 'js/main.js')}</script>`);
+const style = await bundle('style.css'), script = await bundle(process.argv[3] || 'js/main.js');
+const html = page // 코드에 든 $&를 치환 기호로 읽지 않도록 함수로 바꿔 넣음
+  .replace('<!-- style.css -->', () => `<style>${style}</style>`)
+  .replace('<!-- main.js -->', () => `<script type="module">${script}</script>`);
 writeFileSync(process.argv[2] || path('../index.html'), html);

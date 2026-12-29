@@ -107,6 +107,13 @@ export const sounds = {
     playClick(2200, 0.09, {rate: 1.9, delay: 0.068});
   },
   lidClosed() { playClick(2600, 0.22, {rate: 1.6}); },
+  caseOpened() {
+    playClick(2100, 0.2, {rate: 1.5});
+    playClick(1500, 0.08, {rate: 1.1, delay: 0.05});
+  },
+  samplePicked() { playClick(2300, 0.22, {rate: 1.8, delay: 0.19}); }, // 튀어 올랐다 떨어질 때
+  clothSpread() { playPaper(0.42, 0.045, 500, 1100, {sharpness: 0.5}); },
+  clothPicked() { playPaper(0.18, 0.04, 600, 900, {sharpness: 0.5}); },
   pageTurned() { playPaper(0.34, 0.05, 2200, 4200); },
   manualTurned() { playPaper(0.27, 0.032, 2600, 4800); },
   pagesTorn(count = 1) {

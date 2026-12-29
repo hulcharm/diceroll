@@ -1,8 +1,7 @@
 /* 주사위의 겉모습. 면마다 숫자를 그 면에 들어가는 가장 크게 그림 */
 import {FILLET, shapeOf, solidOf} from './geometry.js';
-import {createCanvas} from './util.js';
+import {createCanvas, freeCanvas} from './util.js';
 
-const IVORY = '#f4e7d2', BURGUNDY = '#5e1420';
 const MARGIN = 0.07; // 숫자와 면 가장자리 사이. 면의 안쪽 반지름에 대한 비율
 const SHRINK = 0.985, MAX_TWO_DIGIT_RATIO = 1.3, MAX_HEIGHT = 1.9;
 const D4_SHRINK = 0.95, D4_OVERHANG = 0.2; // D4는 숫자가 둥근 모서리로 조금 넘어가도 됨
@@ -91,13 +90,13 @@ const numberSizes = kind => {
   return {one: Math.min(one, two * MAX_TWO_DIGIT_RATIO, innerRadius * MAX_HEIGHT) * SHRINK, two: two * SHRINK};
 };
 
-const drawFace = (c, kind, face, sizes, scale) => {
+const placeNumbers = (kind, sizes) => shapeOf(kind).faces.map(({value, innerRadius, outline}) => kind === 'D4' ? null
+  : fitInside(outline, outlineOf(value, needsBar(kind, value)), innerRadius * MARGIN, value > 9 ? sizes.two : sizes.one));
+const drawFace = (c, kind, face, sizes, place, scale) => {
   const {coreScale} = shapeOf(kind), {innerRadius, outline, value} = face;
   if (kind !== 'D4') {
-    const hasBar = needsBar(kind, value), size = value > 9 ? sizes.two : sizes.one;
-    const {x, y} = fitInside(outline, outlineOf(value, hasBar), innerRadius * MARGIN, size);
-    c.translate(x * scale, -y * scale);
-    return drawNumber(c, String(value), hasBar, size * scale);
+    c.translate(place.x * scale, -place.y * scale);
+    return drawNumber(c, String(value), needsBar(kind, value), place.size * scale);
   }
   face.ids.forEach((id, i) => { // D4는 꼭짓점마다 그 꼭짓점의 값을 적음
     const [x, y] = outline[i], text = id + 1;
@@ -121,17 +120,10 @@ const createSkin = kind => {
   }
   const columns = Math.ceil(Math.sqrt(faces.length)), rows = Math.ceil(faces.length / columns);
   const cell = kind === 'D4' ? 384 : 256, fit = 0.5 / reach, sizes = numberSizes(kind);
-  const [canvas, c] = createCanvas(columns * cell, rows * cell, 1);
+  const places = placeNumbers(kind, sizes);
   const atlasUv = new Float32Array(position.count * 2).fill(0.004); // 숫자가 없는 곳은 바탕색을 가리킴
-  c.fillStyle = IVORY;
-  c.fillRect(0, 0, canvas.width, canvas.height);
-  c.fillStyle = BURGUNDY;
   faces.forEach((face, index) => {
     const centerX = index % columns + 0.5, centerY = Math.floor(index / columns) + 0.5;
-    c.save();
-    c.translate(centerX * cell, centerY * cell);
-    drawFace(c, kind, face, sizes, cell / 2 / face.outerRadius * fit);
-    c.restore();
     for (const {start, count, materialIndex} of groups) {
       if (materialIndex !== index) continue;
       for (let i = start; i < start + count; i++) {
@@ -140,12 +132,23 @@ const createSkin = kind => {
       }
     }
   });
-  const map = new THREE.CanvasTexture(canvas);
-  map.anisotropy = 4;
-  return {
-    geometry: mergeVertices(position.array, normal.array, atlasUv),
-    material: new THREE.MeshStandardMaterial({map, roughness: 0.42}),
+  const paint = ({body, ink}) => {
+    const [canvas, c] = createCanvas(columns * cell, rows * cell, 1);
+    c.fillStyle = body;
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.fillStyle = ink;
+    faces.forEach((face, index) => {
+      c.save();
+      c.translate((index % columns + 0.5) * cell, (Math.floor(index / columns) + 0.5) * cell);
+      drawFace(c, kind, face, sizes, places[index], cell / 2 / face.outerRadius * fit);
+      c.restore();
+    });
+    const map = new THREE.CanvasTexture(canvas);
+    map.anisotropy = 4;
+    return map;
   };
+  const createMaterial = color => new THREE.MeshStandardMaterial({map: paint(color), roughness: 0.42});
+  return {geometry: mergeVertices(position.array, normal.array, atlasUv), paint, createMaterial};
 };
 /* 겹치는 꼭짓점을 합쳐 가볍게 함 */
 const mergeVertices = (positions, normals, uvs) => {
@@ -169,8 +172,25 @@ const mergeVertices = (positions, normals, uvs) => {
   return geometry;
 };
 
-const skins = {};
+const skins = {}; // 종류마다 하나. 같은 종류의 주사위는 재질도 나눠 쓰므로 그림만 바꾸면 색이 모두 바뀜
+let color = null;
+const skinOf = kind => skins[kind] ||= createSkin(kind);
 export const createDieMesh = kind => {
-  const {geometry, material} = skins[kind] ||= createSkin(kind);
-  return new THREE.Mesh(geometry, material);
+  const skin = skinOf(kind);
+  return new THREE.Mesh(skin.geometry, skin.material ||= skin.createMaterial(color));
+};
+/* 색이 정해진 견본 주사위 */
+export const createSampleDie = (kind, sampleColor) => {
+  const {geometry, createMaterial} = skinOf(kind);
+  return new THREE.Mesh(geometry, createMaterial(sampleColor));
+};
+export const setDiceColor = newColor => {
+  color = newColor;
+  for (const {material, paint} of Object.values(skins)) {
+    if (!material) continue;
+    const old = material.map;
+    material.map = paint(color);
+    old.dispose();
+    freeCanvas(old.image);
+  }
 };
