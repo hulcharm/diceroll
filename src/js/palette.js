@@ -3,7 +3,7 @@
 /* 숫자: font($는 크기. 없으면 Nunito), spacing(자간), margin(면 가장자리와의 사이), mark(6과 9의 표시),
    outline(윤곽만 그릴 때의 굵기), roman(로마 숫자로 적을 때의 가장 큰 높이). 길이는 글자 크기나 면의 안쪽 반지름에 대한 비율
    테두리: isEdged(둥근 모서리를 칠함), inset과 lineWidth(면 안쪽의 선)
-   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), blend(비치는 뒷면들을 섞는 정도. 작을수록 매끄럽고, 없으면 뒷면의 모서리가 보임), isCarved(음각), relief(숫자의 높이),
+   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), isCarved(음각), relief(숫자의 높이),
    haze(보관함 속에 비치는 색), surface(무늬를 만드는 GLSL. 쓸 수 있는 것은 dice-material.js의 surface 함수에) */
 const numbers = {spacing: -0.045, margin: 0.07, mark: 'bar'};
 export const DICE_STYLES = [
@@ -38,7 +38,7 @@ export const DICE_STYLES = [
     vec3 q = p * vec3(1., 1., .32) + vec3(.7, .35, 0.);
     float knot = cloud(p * vec3(1.6, 1.6, .5)), ring = pow(.5 + .5 * sin((length(q.xy) * 7.5 + knot * 3.4) * 3.1), 1.6);
     color = mix(color, second, ring * .72 + .2 * smoothNoise(p * vec3(70., 70., 5.))) * (.92 + .2 * knot);`},
-  {...numbers, id: 'aurora', name: '오로라', body: '#dfeffc', ink: '#1b2f6b', roughness: 0.05, density: 0.8, blend: 5, surface: `
+  {...numbers, id: 'aurora', name: '오로라', body: '#dfeffc', ink: '#1b2f6b', roughness: 0.05, density: 0.8, surface: `
     float hue = dot(back, V) * 2.2 + dot(n, normalize(vToEye)) * 2.6 + depth * .7;
     color = exp(-density * depth * (1. - body)) * inside * .92;
     color *= mix(vec3(1.), .925 + .375 * cos(6.283 * (hue + vec3(0., .33, .67))), .62);

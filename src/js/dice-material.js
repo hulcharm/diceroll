@@ -1,4 +1,4 @@
-/* 주사위의 재질. 무늬는 주사위 속까지 이어진 입체 무늬이고, 비치는 재질은 눈길이 속을 지나 뒷면에 닿는 곳을 계산함 */
+/* 주사위의 재질. 무늬는 주사위 속까지 이어진 입체 무늬이고, 비치는 재질은 눈길이 속을 지나 닿는 뒷면을 계산함 */
 import {shapeOf} from './geometry.js';
 import {SUN} from './shadow.js';
 
@@ -101,21 +101,6 @@ void main() {
   vec3 ray = refract(-toEye, n, 1. / 1.5), back = N;
   float depth = 1., inside = 1.;
   #ifdef CLEAR
-    float second_ = 1e3; depth = 1e3;
-    vec3 far = n;
-    for (int i = 0; i < 20; i++) {
-      if (i >= planeCount) break;
-      float toward = dot(ray, planes[i].xyz);
-      if (toward <= 1e-4) continue;
-      float away = (planes[i].w - dot(vPosition, planes[i].xyz)) / toward;
-      if (away < depth) { second_ = depth; depth = away; far = planes[i].xyz; } else second_ = min(second_, away);
-    }
-    back = normalize(turn * far);
-    inside = mix(.3, 1.15, smoothstep(-.8, .9, dot(back, -L))) * (1. - .45 * smoothstep(.045, 0., (second_ - depth) / size));
-    inside += .55 * pow(max(dot(reflect(normalize(turn * ray), back), normalize(vec3(.35, -.5, .75))), 0.), 10.);
-    depth /= size;
-  #endif
-  #ifdef BLENDED
     /* 뒷면들을 거리에 따라 섞어, 뒷면의 모서리가 조각난 무늬로 비치지 않게 함 */
     float total = 0.;
     back = vec3(0.); depth = 0.;
@@ -123,7 +108,7 @@ void main() {
       if (i >= planeCount) break;
       float toward = dot(ray, planes[i].xyz);
       if (toward <= .001) continue;
-      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-BLENDED * away) * toward;
+      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-5. * away) * toward;
       back += planes[i].xyz * share;
       depth += away * share;
       total += share;
@@ -187,7 +172,7 @@ export const createDieMaterial = (kind, style, numbers) => {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT.replace('SURFACE', () => style.surface || '').replace('RELIEF', (style.relief ?? 0.02).toFixed(3)),
-    defines: {...style.isEdged && {EDGED: ''}, ...style.blend ? {BLENDED: style.blend.toFixed(1)} : style.density && {CLEAR: ''}, ...style.isCarved && {CARVED: ''}},
+    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: ''}, ...style.isCarved && {CARVED: ''}},
     extensions: {derivatives: true},
     lights: true,
     uniforms: {
