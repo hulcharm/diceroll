@@ -1,7 +1,8 @@
 /* 주사위 보관함 여섯 개. 뚜껑 위의 주사위가 종류를 알려 줌 */
 import {placeShadows} from './desk.js';
 import {KINDS, sidesOf} from './dice-kinds.js';
-import {createDieMesh, numberFont} from './dice-mesh.js';
+import {createDieMesh} from './dice-mesh.js';
+import {numberFont} from './dice-numbers.js';
 import {random, rotationShowing, shapeOf, vec} from './geometry.js';
 import {sounds} from './sound.js';
 import {camera, createSlab, matte, rack, renderer, scene, view} from './table.js';
@@ -13,7 +14,7 @@ const TEXTURE = 360;
 
 const plastic = {side: matte('#d0d4d8', 0.35), inner: matte('#8d9296', 0.6), lid: matte('#dadee1', 0.3)};
 const bins = {}; // 종류마다 {group, lid, opened: 0..1, users: 드나드는 주사위 수, clicks: 닫힐 때 소리를 낼지}
-let parts = null, diceColor = null;
+let parts = null, diceStyle = null;
 
 /* 뿌옇게 비치는 주사위들의 자리 */
 const scatterDice = () => Array.from({length: 48}, () => ({x: (random() - 0.5) * 22, y: (random() - 0.5) * 18, hasInk: random() < 0.4}));
@@ -34,8 +35,8 @@ const paintHaze = (width, height, fill, spots) => {
     c.fillRect(0, 0, TEXTURE, h);
     for (let row = 0; row * 52 < h * fill + 20; row++) for (let i = -1; i < 7; i++) {
       const spot = spots[(row * 8 + i + 1) % spots.length], x = i * 62 + (row % 2) * 31 + spot.x, y = h - 14 - row * 50 + spot.y;
-      blob(x, y, 40, rgbOf(diceColor.body), 0.62);
-      if (spot.hasInk) blob(x, y, 22, rgbOf(diceColor.ink), 0.08);
+      blob(x, y, 40, rgbOf(diceStyle.haze || diceStyle.body), 0.62);
+      if (spot.hasInk) blob(x, y, 22, rgbOf(diceStyle.ink), 0.08);
     }
   } else for (let i = 0; i < 16; i++) blob(random() * TEXTURE, random() * h, 48, '248,242,230', 0.2);
   c.fillStyle = gradient(c, [0, 0, 250, h], [[0, 'rgba(255,255,255,.4)'], [0.45, 'rgba(255,255,255,.05)'], [1, 'rgba(255,255,255,0)']]);
@@ -81,8 +82,8 @@ const paintFront = (kind, spots) => {
   return canvas;
 };
 /* 비치는 주사위의 색을 바꿈 */
-export const paintBins = color => {
-  diceColor = color;
+export const paintBins = style => {
+  diceStyle = style;
   for (const [kind, {front, spots}] of Object.entries(bins)) {
     const {map} = front.material;
     freeCanvas(map.image);

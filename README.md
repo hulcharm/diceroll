@@ -45,12 +45,12 @@ D4는 꼭대기 꼭짓점 쪽에 적힌 숫자가 결과입니다.
 - 보관함을 마우스 오른쪽 버튼으로 누르면 그 종류를 하나 넣습니다. 상자에 그 종류가 없으면 아무 일도 없습니다.
 - 보관함을 길게 누르면 그 종류를 모두 넣습니다.
 
-### 색 바꾸기
+### 주사위와 천 고르기
 
-메뉴를 열면 굴리는 상자의 왼쪽에 색 견본이 있습니다. `꾸미기` 버튼을 누르면 둘 다 펼쳐집니다.
+메뉴를 열면 굴리는 상자의 왼쪽에 주사위 상자와 천 견본이 있습니다. `꾸미기` 버튼을 누르면 둘 다 펼쳐집니다.
 
-- 위쪽의 주사위 상자를 누르면 뚜껑이 열립니다. 그 안의 주사위를 누르면 주사위의 색이 바뀝니다.
-- 그 아래의 천 묶음을 누르면 들려 올라와 펼쳐집니다. 천을 누르면 굴리는 상자의 색이 바뀝니다.
+- 위쪽의 주사위 상자를 누르면 뚜껑이 열립니다. 그 안의 주사위를 누르면 굴리는 주사위가 그 종류로 바뀝니다. 상아, 루비, 은하, 고딕, 황동, 대리석, 호두나무, 오로라가 있습니다.
+- 그 아래의 천 묶음을 누르면 들려 올라와 펼쳐집니다. 천을 누르면 굴리는 상자의 바닥이 바뀝니다. 버건디·초록·검정 펠트, 갈색 가죽, 코르크색 린넨, 전투 지도가 있습니다.
 - 다른 곳을 누르면 견본이 닫힙니다.
 
 ### 메뉴
@@ -565,17 +565,19 @@ npm run build
 | `js/physics.js` | 물리 계산과 굴림 판정 |
 | `js/geometry.js` | 주사위의 모양, 무게, 관성 |
 | `js/dice-kinds.js` | 주사위의 종류 |
-| `js/dice-mesh.js` | 주사위의 겉모습과 숫자 |
+| `js/dice-mesh.js` | 주사위의 모양에 겉모습 입히기 |
+| `js/dice-numbers.js` | 주사위의 숫자와 테두리 그림 |
+| `js/dice-material.js` | 주사위의 재질과 무늬(셰이더) |
 | `js/table.js` | 상자와 카메라 |
-| `js/felt.js` | 펠트의 보풀 무늬 |
+| `js/cloth.js` | 천의 무늬 |
 | `js/desk.js` | 탁자와 바닥, 보관함의 그림자 |
 | `js/bins.js` | 보관함 |
-| `js/samples.js` | 색을 고르는 주사위 상자와 천 묶음 |
+| `js/samples.js` | 종류를 고르는 주사위 상자와 천 묶음 |
 | `js/notes.js` | 탁자 위의 노트와, 노트를 가져오고 돌려놓는 움직임 |
 | `js/wire.js` | 노트를 묶은 철사 |
 | `js/shadow.js` | 물건의 모양을 탁자나 천 위에 투영한 그림자 |
-| `js/palette.js` | 고를 수 있는 색 |
-| `js/look.js` | 고른 색 입히기 |
+| `js/palette.js` | 고를 수 있는 주사위와 천의 종류 |
+| `js/look.js` | 고른 종류 입히기 |
 | `js/input.js` | 밀기와 누르기 |
 | `js/motion.js` | 흔들기와 센서 권한 |
 | `js/menu.js` | 메뉴 |
@@ -604,6 +606,10 @@ npm run build
 | [three.js](https://threejs.org) r128 | 3D 그리기 | MIT, © three.js authors |
 | [Rapier](https://rapier.rs) 0.14.0 | 물리 계산 | Apache 2.0, Dimforge |
 | [Nunito](https://github.com/googlefonts/nunito) | 숫자 폰트 | SIL Open Font License 1.1, © The Nunito Project Authors |
+| [Orbitron](https://fonts.google.com/specimen/Orbitron) | 은하 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
+| [Grenze Gotisch](https://fonts.google.com/specimen/Grenze+Gotisch) | 고딕 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
+| [Abril Fatface](https://fonts.google.com/specimen/Abril+Fatface) | 황동 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
+| [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One) | 호두나무 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
 | [esbuild](https://esbuild.github.io) | `index.html` 빌드 | MIT, © Evan Wallace |
 
 ### 효과음

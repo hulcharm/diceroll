@@ -16,7 +16,7 @@ import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} fr
 import {camera, canvas, drawScene, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
 import {app, clamp, easeInOut, lerp, prefersReducedMotion} from './util.js';
 
-const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 480, HOP_TIME = 260, HOP_HEIGHT = 0.55; // 뜨는 정도는 색 견본의 주사위와 같음
+const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 480, HOP_TIME = 260, HOP_HEIGHT = 0.55; // 뜨는 정도는 견본의 주사위와 같음
 
 export let sim = null;
 let rolling = false, settling = false; // settling: 굴림이 아니라 바닥에 내려앉는 중

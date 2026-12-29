@@ -45,7 +45,7 @@ const hold = event => {
     return;
   }
   const sample = sampleAt(x, y, raycaster);
-  if (sample || openedSample()) { // 색 견본이 열려 있으면 다른 곳을 눌러 닫기만 함
+  if (sample || openedSample()) { // 견본이 열려 있으면 다른 곳을 눌러 닫기만 함
     held = {start: pointOf(event), sample, isSample: true};
     return;
   }

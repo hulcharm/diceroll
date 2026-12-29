@@ -6,14 +6,15 @@ import {resizeTable, startGame} from './game.js';
 import {applyLook} from './look.js';
 import {startMotion} from './motion.js';
 import {buildNotes} from './notes.js';
+import {DICE_STYLES} from './palette.js';
 import {loadPhysics} from './physics.js';
 import {buildSamples} from './samples.js';
 import {showAlert} from './status.js';
 import {canvas, warmUp} from './table.js';
 
 const FONT_WAIT = 4000;
-const loadNumberFont = () => Promise.race([
-  document.fonts.load('900 40px Nunito', '0123456789').catch(() => {}),
+const loadNumberFonts = () => Promise.race([
+  Promise.all(['900 40px Nunito', ...DICE_STYLES.flatMap(({font}) => font ? font.replace('$', 40) : [])].map(font => document.fonts.load(font, '0123456789').catch(() => {}))),
   new Promise(resolve => setTimeout(resolve, FONT_WAIT)),
 ]);
 
@@ -21,7 +22,7 @@ addEventListener('focusout', () => scrollTo(0, 0)); // 자판이 밀어 올린 �
 startMotion();
 try {
   await loadPhysics();
-  await loadNumberFont();
+  await loadNumberFonts();
   applyLook();
   startGame();
   /* 메뉴를 처음 열 때 멈칫하지 않도록, '불러오는 중'이 보이는 동안 다 만들어 둠 */

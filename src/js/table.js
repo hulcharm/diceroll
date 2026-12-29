@@ -1,5 +1,5 @@
 /* 책상 위의 굴리는 상자와 카메라. 메뉴를 열면 카메라가 물러나 비스듬히 보고, 상자의 벽과 보관함이 나타남 */
-import {brightened, createFeltMap, fitFeltMap} from './felt.js';
+import {clothMapOf, fitClothMap, tintOf} from './cloth.js';
 import {vec} from './geometry.js';
 import {SUN, deskShadow} from './shadow.js';
 import {$, clamp, easeInOut, lerp} from './util.js';
@@ -31,7 +31,7 @@ camera.add(rack);
 export const matte = (color, roughness) => new THREE.MeshStandardMaterial({color, roughness});
 const plane = () => new THREE.PlaneGeometry(1, 1);
 const sun = new THREE.DirectionalLight('#fff', 0.75);
-const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({map: createFeltMap()}));
+const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial());
 const shadows = new THREE.Mesh(plane(), new THREE.ShadowMaterial({opacity: 0.38}));
 const walls = new THREE.Mesh(undefined, [matte('#fff', 0.75), matte('#fff', 0.95)]);
 const boxShadow = new THREE.Mesh(undefined, deskShadow);
@@ -44,8 +44,12 @@ shadows.position.z = 0.004;
 boxShadow.position.set(0.28, -0.34, -0.36);
 scene.add(camera, desk, new THREE.AmbientLight('#fff', 0.55), sun, sun.target, felt, shadows, walls, boxShadow);
 
-export const setFeltColor = ({floor, side, rim}) => {
-  felt.material.color.copy(brightened(floor));
+export const setCloth = cloth => {
+  const {side, rim} = cloth, isFirst = !felt.material.map;
+  felt.material.map = clothMapOf(cloth);
+  felt.material.color.copy(tintOf(cloth));
+  if (isFirst) felt.material.needsUpdate = true;
+  fitClothMap(felt.material.map, felt.scale.x, felt.scale.y);
   walls.material[0].color.set(side);
   walls.material[1].color.set(rim);
 };
@@ -104,7 +108,7 @@ export const updateView = () => {
   walls.visible = boxShadow.visible = desk.visible = rack.visible = pulled;
   walls.scale.z = clamp(t / 0.35, 0.01, 1);
   felt.scale.set((width + 0.4) * spread, (height + 0.4) * spread, 1);
-  fitFeltMap(felt.material.map, felt.scale.x, felt.scale.y);
+  if (felt.material.map) fitClothMap(felt.material.map, felt.scale.x, felt.scale.y);
   shadows.scale.set(width * spread, height * spread, 1);
   rack.position.y = rackY;
   camera.updateMatrixWorld(true);

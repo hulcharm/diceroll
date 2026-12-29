@@ -1,6 +1,6 @@
 /* 저장되는 설정과 기록 */
 import {KINDS, sidesOf} from './dice-kinds.js';
-import {DICE_COLORS, FELT_COLORS, colorOf} from './palette.js';
+import {CLOTHS, DICE_STYLES, choiceOf} from './palette.js';
 
 const STORAGE_KEY = 'dice-app-v1';
 export const MAX_DICE = 20, MAX_RULES = 30;
@@ -11,8 +11,8 @@ export const state = {
   counts: Object.fromEntries(KINDS.map(kind => [kind, kind === 'D6' ? 2 : 0])),
   sound: true,
   shake: true,
-  diceColor: DICE_COLORS[0].id,
-  feltColor: FELT_COLORS[0].id,
+  diceStyle: DICE_STYLES[0].id,
+  cloth: CLOTHS[0].id,
   log: [],
   firstNumber: 1, // log[0]의 기록 번호
   rules: [ // 처음 여는 브라우저에 넣어 두는 샘플
@@ -46,7 +46,7 @@ const updateRecord = record => isOldBasicRecord(record) ? {dice: record.dice.map
 export const save = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      n: state.counts, snd: state.sound, shake: state.shake, dice: state.diceColor, felt: state.feltColor,
+      n: state.counts, snd: state.sound, shake: state.shake, dice: state.diceStyle, felt: state.cloth,
       log: state.log.map(packRecord), first: state.firstNumber, logVersion: LOG_VERSION,
       rules: state.rules, rule: state.selectedRule,
     }));
@@ -61,8 +61,8 @@ const load = () => {
   }
   if (typeof saved.snd === 'boolean') state.sound = saved.snd;
   if (typeof saved.shake === 'boolean') state.shake = saved.shake;
-  state.diceColor = colorOf(DICE_COLORS, saved.dice).id;
-  state.feltColor = colorOf(FELT_COLORS, saved.felt).id;
+  state.diceStyle = choiceOf(DICE_STYLES, saved.dice).id;
+  state.cloth = choiceOf(CLOTHS, saved.felt).id;
   if (Array.isArray(saved.log)) state.log = saved.log.map(unpackRecord).filter(Boolean);
   if (saved.logVersion !== LOG_VERSION) state.log = state.log.map(updateRecord);
   if (Number.isInteger(saved.first) && saved.first > 0) state.firstNumber = saved.first;

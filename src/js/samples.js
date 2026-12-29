@@ -1,8 +1,8 @@
-/* 책상 위의 색 견본. 굴리는 상자 왼쪽의 주사위 상자에서 주사위 색을, 그 아래의 천 묶음에서 굴리는 상자의 색을 고름 */
+/* 책상 위의 견본. 굴리는 상자 왼쪽의 주사위 상자에서 주사위의 종류를, 그 아래의 천 묶음에서 굴리는 상자의 천을 고름 */
 import {createSampleDie} from './dice-mesh.js';
-import {brightened, layFelt} from './felt.js';
-import {chooseDiceColor, chooseFeltColor} from './look.js';
-import {DICE_COLORS, FELT_COLORS} from './palette.js';
+import {layCloth} from './cloth.js';
+import {chooseCloth, chooseDice} from './look.js';
+import {CLOTHS, DICE_STYLES} from './palette.js';
 import {CLOTH_SURFACE, DESK_SURFACE, Shadow, deskShadow, receiveOn} from './shadow.js';
 import {sounds} from './sound.js';
 import {state} from './state.js';
@@ -34,9 +34,9 @@ const put = (parent, geometry, material, [x, y, z], order = 0) => {
   return mesh;
 };
 
-/* ---------- 주사위 상자: 칸마다 색이 다른 D6. 뚜껑은 왼쪽 긴 변을 축으로 열림 ---------- */
+/* ---------- 주사위 상자: 칸마다 종류가 다른 D6. 뚜껑은 왼쪽 긴 변을 축으로 열림 ---------- */
 const CASE = {width: 3.02, height: 0, depth: 1.36, columns: 2, cell: 1.4, row: 1.37, floor: 0.12, die: 1.02};
-CASE.rows = Math.ceil(DICE_COLORS.length / CASE.columns);
+CASE.rows = Math.ceil(DICE_STYLES.length / CASE.columns);
 CASE.height = CASE.rows * CASE.row + 0.22;
 const LID_TIME = 480, LID_ANGLE = 1.95;
 const DIE_TURNS = [0.12, -0.2, 0.07, 0.25, -0.1, 0.16, -0.22, 0.05];
@@ -48,15 +48,15 @@ const createCase = () => {
   const {width, height, depth, columns, cell, row, floor, rows} = CASE, group = new THREE.Group(), lid = new THREE.Group();
   put(group, new THREE.ShapeGeometry(roundRect(width, height, 0.25)), deskShadow, [0.28, -0.34, 0.004]);
   put(group, plate(width, height, 0.22, floor), matte('#bcc3c8', 0.5), [0, 0, 0], 1);
-  const dice = DICE_COLORS.map((color, i) => {
-    const mesh = createSampleDie('D6', color);
+  const dice = DICE_STYLES.map((style, i) => {
+    const mesh = createSampleDie('D6', style);
     mesh.geometry.computeBoundingBox();
     mesh.scale.setScalar(CASE.die / (mesh.geometry.boundingBox.max.x - mesh.geometry.boundingBox.min.x));
     mesh.rotation.set([0, 1, 0, -1][i % 4] * Math.PI / 2, [0, 0, 1][i % 3] * Math.PI / 2, DIE_TURNS[i % DIE_TURNS.length]);
     mesh.position.set((i % columns - (columns - 1) / 2) * cell, ((rows - 1) / 2 - Math.floor(i / columns)) * row, floor + CASE.die / 2);
     mesh.renderOrder = 2;
     group.add(mesh);
-    return {id: color.id, mesh, z: mesh.position.z, picked: 1};
+    return {id: style.id, mesh, z: mesh.position.z, picked: 1};
   });
   for (let i = 1; i < rows; i++) put(group, plate(width - 0.12, 0.05, 0.01, 0.85), clear(0.45), [0, (rows / 2 - i) * row, 0.1], 3);
   for (let i = 1; i < columns; i++) put(group, plate(0.05, height - 0.12, 0.01, 0.85), clear(0.45), [(i - columns / 2) * cell, 0, 0.1], 3);
@@ -97,10 +97,10 @@ const clothOutline = () => {
     ]).flat();
   });
 };
-const paintCloth = (color, outline) => {
+const paintCloth = (cloth, outline) => {
   const scale = 100, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale;
   const [image, c] = createCanvas(width + 2 * pad, height + 2 * pad, 1);
-  c.fillStyle = color; // 가장자리를 부드럽게 줄일 때 섞이는 색
+  c.fillStyle = cloth.floor; // 가장자리를 부드럽게 줄일 때 섞이는 색
   c.globalAlpha = 0.004;
   c.fillRect(0, 0, image.width, image.height);
   c.globalAlpha = 1;
@@ -111,7 +111,7 @@ const paintCloth = (color, outline) => {
   c.fill();
   c.save();
   c.clip();
-  layFelt(c, width, height, scale);
+  layCloth(c, cloth, width, height, scale);
   c.fillStyle = gradient(c, [0, height, width, 0], [[0, 'rgba(0,0,0,.05)'], [1, 'rgba(255,255,255,.05)']]);
   c.fillRect(0, 0, width, height);
   c.restore();
@@ -196,8 +196,8 @@ const createCloths = () => {
   const metal = paintMetal(), group = new THREE.Group(), ring = createRing(metal), outline = clothOutline(), grommetShape = createGrommetShape();
   const grommetMetal = metal.clone();
   Object.assign(grommetMetal, {side: THREE.DoubleSide, color: new THREE.Color('#bfc4c8')});
-  const cloths = FELT_COLORS.map(({id, floor}, i) => {
-    const map = paintCloth(`#${brightened(floor).getHexString()}`, outline);
+  const cloths = CLOTHS.map((cloth, i) => {
+    const {id} = cloth, map = paintCloth(cloth, outline);
     const material = receiveOn(new THREE.MeshBasicMaterial({map, vertexColors: true, side: THREE.DoubleSide, transparent: true, alphaTest: 0.25}), CLOTH_SURFACE);
     const mesh = put(group, createClothShape(outline, i), material, [0, 0, 0]);
     put(mesh, grommetShape, grommetMetal, [0, 0, 0]);
@@ -217,24 +217,24 @@ const createCloths = () => {
   };
   group.add(ring);
   /* order: 맨 아래부터 쌓인 차례. next: 바꾸려는 차례. turned: 바꾸기 시작한 뒤의 시간(ms) */
-  return {group, ring, cloths, cast, progress: 0, order: orderFrom(state.feltColor), next: null, turned: 0,
+  return {group, ring, cloths, cast, progress: 0, order: orderFrom(state.cloth), next: null, turned: 0,
     rest: new THREE.Vector3(), restTurn: lyingTurn(),
     held: new THREE.Vector3(), heldTurn: new THREE.Quaternion(), heldScale: 1};
 };
 /* 구멍이 오른쪽 위에 오고, 구멍 반대쪽의 끝이 탁자에 닿을 만큼 기욺 */
 const lyingTurn = () => {
   const {width, height, hole, gap, thickness} = CLOTH, turn = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.PI + 0.015);
-  const far = new THREE.Vector3(width - hole, height - hole, 0), length = far.length(), drop = RING_LIFT - (gap * (FELT_COLORS.length - 1) + thickness) / 2;
+  const far = new THREE.Vector3(width - hole, height - hole, 0), length = far.length(), drop = RING_LIFT - (gap * (CLOTHS.length - 1) + thickness) / 2;
   const axis = Z_AXIS.clone().cross(far.applyQuaternion(turn)).normalize();
   return new THREE.Quaternion().setFromAxisAngle(axis, Math.asin(drop / length)).multiply(turn);
 };
 /* 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴 */
 const orderFrom = id => {
-  const count = FELT_COLORS.length, top = FELT_COLORS.findIndex(color => color.id === id);
-  return FELT_COLORS.map((_, i) => (top + 1 + i) % count);
+  const count = CLOTHS.length, top = CLOTHS.findIndex(cloth => cloth.id === id);
+  return CLOTHS.map((_, i) => (top + 1 + i) % count);
 };
 const angleAt = (angles, slot) => {
-  const at = slot * (angles.length - 1) / Math.max(1, FELT_COLORS.length - 1), low = Math.min(angles.length - 2, Math.floor(at));
+  const at = slot * (angles.length - 1) / Math.max(1, CLOTHS.length - 1), low = Math.min(angles.length - 2, Math.floor(at));
   return lerp(angles[low], angles[low + 1], at - low);
 };
 /* 고른 천 위에 있어 고리를 돌아 밑으로 가야 하는 장수 */
@@ -302,8 +302,8 @@ const placeCloths = () => {
 /* 아직 움직이는 중이면 true */
 const moveCloths = elapsed => {
   const {cloths} = parts, isLeaving = !view.open; // 메뉴를 닫는 중에는 돌리지 않고, 보이지 않게 된 다음 순서만 바꿈
-  if (!isSampleOpen('cloths') && !cloths.next && cloths.cloths[cloths.order[cloths.order.length - 1]].id !== state.feltColor) {
-    cloths.next = orderFrom(state.feltColor);
+  if (!isSampleOpen('cloths') && !cloths.next && cloths.cloths[cloths.order[cloths.order.length - 1]].id !== state.cloth) {
+    cloths.next = orderFrom(state.cloth);
   }
   const isTurning = cloths.next && (cloths.turned > 0 || !isLeaving);
   const mustWait = isTurning && !isSampleOpen('cloths') && cloths.turned < turnDuration(cloths) * 0.62;
@@ -313,7 +313,7 @@ const moveCloths = elapsed => {
   }
   if (!mustWait || isLeaving) cloths.progress = clamp(cloths.progress + (isSampleOpen('cloths') ? elapsed : -elapsed) / SPREAD_TIME, 0, 1);
   if (isLeaving) cloths.progress = Math.min(cloths.progress, view.progress);
-  const chosen = cloths.order.findIndex(i => cloths.cloths[i].id === state.feltColor);
+  const chosen = cloths.order.findIndex(i => cloths.cloths[i].id === state.cloth);
   let isParting = false;
   cloths.cloths.forEach((cloth, i) => {
     const side = Math.sign(cloths.order.indexOf(i) - chosen);
@@ -404,11 +404,11 @@ export const sampleAt = (x, y, raycaster) => {
 export const pickSample = ({name, id}) => {
   if (!id) return;
   if (name === 'case') {
-    chooseDiceColor(id);
+    chooseDice(id);
     sounds.samplePicked();
     parts.case.dice.find(die => die.id === id).picked = 0;
   } else {
-    chooseFeltColor(id);
+    chooseCloth(id);
     sounds.clothPicked();
   }
 };

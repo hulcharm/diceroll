@@ -1,33 +1,35 @@
-/* 고른 색을 주사위, 보관함, 굴리는 상자에 입힘 */
+/* 고른 종류를 주사위, 보관함, 굴리는 상자에 입힘 */
 import {paintBins} from './bins.js';
-import {setDiceColor} from './dice-mesh.js';
-import {DICE_COLORS, FELT_COLORS, colorOf} from './palette.js';
+import {setReflectedFloor} from './dice-material.js';
+import {setDiceStyle} from './dice-mesh.js';
+import {CLOTHS, DICE_STYLES, choiceOf} from './palette.js';
 import {save, state} from './state.js';
-import {setFeltColor} from './table.js';
+import {setCloth} from './table.js';
 
 const applyDice = () => {
-  const color = colorOf(DICE_COLORS, state.diceColor);
-  setDiceColor(color);
-  paintBins(color);
+  const style = choiceOf(DICE_STYLES, state.diceStyle);
+  setDiceStyle(style);
+  paintBins(style);
 };
-const applyFelt = () => {
-  const color = colorOf(FELT_COLORS, state.feltColor);
-  setFeltColor(color);
-  document.documentElement.style.setProperty('--felt', color.floor);
+const applyCloth = () => {
+  const cloth = choiceOf(CLOTHS, state.cloth);
+  setCloth(cloth);
+  setReflectedFloor(cloth.floor); // 반짝이는 주사위에 비침
+  document.documentElement.style.setProperty('--felt', cloth.floor);
 };
 export const applyLook = () => {
   applyDice();
-  applyFelt();
+  applyCloth();
 };
-export const chooseDiceColor = id => {
-  if (id === state.diceColor) return;
-  state.diceColor = id;
+export const chooseDice = id => {
+  if (id === state.diceStyle) return;
+  state.diceStyle = id;
   applyDice();
   save();
 };
-export const chooseFeltColor = id => {
-  if (id === state.feltColor) return;
-  state.feltColor = id;
-  applyFelt();
+export const chooseCloth = id => {
+  if (id === state.cloth) return;
+  state.cloth = id;
+  applyCloth();
   save();
 };
