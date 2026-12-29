@@ -176,19 +176,22 @@ void main() {
 
   #ifdef CARVED
     /* 끌로 판 숫자: 바닥은 거칠고, 햇빛 쪽 벽 밑에는 그늘이, 반대쪽 모서리에는 밝은 테가 생김 */
-    vec3 q = vPosition / size, toSun = L - N * dot(L, N);
     #define GRAIN(a) (smoothNoise((a) * vec3(26., 26., 9.)) * .55 + smoothNoise((a) * vec3(70., 70., 22.)) * .45)
-    float grain = GRAIN(q), e = .012;
-    vec3 slope = vec3(GRAIN(q + vec3(e, 0, 0)), GRAIN(q + vec3(0, e, 0)), GRAIN(q + vec3(0, 0, e))) / e - grain / e;
-    slope -= n * dot(slope, n);
-    vec2 step_ = (dFdx(vUv) * dot(toSun, r1) + dFdy(vUv) * dot(toSun, r2)) / det * .15 / max(dot(L, N), .35);
-    float shade = 0., lip = 0.;
-    for (int i = 1; i <= 8; i++) shade += 1. - texture2D(numbers, vUv + step_ * float(i) / 8.).r;
-    for (int i = 1; i <= 3; i++) lip += texture2D(numbers, vUv + step_ * float(i) * .13).r;
-    color *= 1. + .55 * lip / 3. * (1. - inked);
-    color = mix(color, color * mix(.78, .13, smoothstep(.05, .5, shade / 8.)) * (.74 + .52 * grain), inked);
-    rough = mix(rough, 1., inked);
-    N = normalize(mix(N, normalize(N - turn * slope * .045), inked));
+    vec2 uvX = dFdx(vUv), uvY = dFdy(vUv);
+    if (texture2D(numbers, vUv, 4.).r > .002) { // 흐린 그림으로 숫자의 둘레인지 보고, 나머지 나무 표면에서는 계산하지 않음
+      vec3 q = vPosition / size, toSun = L - N * dot(L, N);
+      float grain = GRAIN(q), e = .012;
+      vec3 slope = vec3(GRAIN(q + vec3(e, 0, 0)), GRAIN(q + vec3(0, e, 0)), GRAIN(q + vec3(0, 0, e))) / e - grain / e;
+      slope -= n * dot(slope, n);
+      vec2 step_ = (uvX * dot(toSun, r1) + uvY * dot(toSun, r2)) / det * .15 / max(dot(L, N), .35);
+      float shade = 0., lip = 0.;
+      for (int i = 1; i <= 8; i++) shade += 1. - textureGrad(numbers, vUv + step_ * float(i) / 8., uvX, uvY).r;
+      for (int i = 1; i <= 3; i++) lip += textureGrad(numbers, vUv + step_ * float(i) * .13, uvX, uvY).r;
+      color *= 1. + .55 * lip / 3. * (1. - inked);
+      color = mix(color, color * mix(.78, .13, smoothstep(.05, .5, shade / 8.)) * (.74 + .52 * grain), inked);
+      rough = mix(rough, 1., inked);
+      N = normalize(mix(N, normalize(N - turn * slope * .045), inked));
+    }
   #else
     color = mix(color, ink, inked);
     shine = mix(shine, inkMetal, inked);
