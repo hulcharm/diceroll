@@ -68,7 +68,6 @@ const createCase = () => {
   put(lid, frame(width + 0.08, height + 0.08, 0.26, 0.09, 0.24), frosted(0.8), [width / 2, 0, 0], 9);
   put(lid, plate(0.24, 0.9, 0.1, 0.12), matte('#dbe0e3', 0.5), [width + 0.12, 0, 0.03], 9);
   group.add(lid);
-  group.rotation.z = 0.035;
   return {group, lid, dice, progress: 0};
 };
 
@@ -223,7 +222,7 @@ const createCloths = () => {
 };
 /* 구멍이 오른쪽 위에 오고, 구멍 반대쪽의 끝이 탁자에 닿을 만큼 기욺 */
 const lyingTurn = () => {
-  const {width, height, hole, gap, thickness} = CLOTH, turn = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.PI + 0.05);
+  const {width, height, hole, gap, thickness} = CLOTH, turn = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.PI + 0.015);
   const far = new THREE.Vector3(width - hole, height - hole, 0), length = far.length(), drop = RING_LIFT - (gap * (FELT_COLORS.length - 1) + thickness) / 2;
   const axis = Z_AXIS.clone().cross(far.applyQuaternion(turn)).normalize();
   return new THREE.Quaternion().setFromAxisAngle(axis, Math.asin(drop / length)).multiply(turn);
