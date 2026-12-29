@@ -1,4 +1,4 @@
-/* 휴대폰의 기울기. 굴릴 때는 광원이 방의 한 곳에 고정된 것처럼 빛의 방향을 돌리고, 메뉴에서는 책상을 보는 시야를 조금 움직임.
+/* 휴대폰의 기울기. 굴릴 때는 광원이 방의 한 곳에 고정된 것처럼 빛의 방향을 돌리고, 메뉴에서는 휴대폰이 향하는 쪽으로 고개를 돌려 상자의 옆을 봄.
    방향은 모두 화면을 기준으로 함: x는 오른쪽, y는 위쪽, z는 화면에서 나오는 쪽 */
 import {vec} from './geometry.js';
 import {SUN} from './shadow.js';
@@ -10,11 +10,11 @@ const SHAKING = 2.2, CALM_DOWN = 220; // 이보다 세게 움직이는 동안(m/
 const NOTICEABLE = 0.25 * RADIAN; // 이보다 적게 기울면 화면을 다시 그리지 않음
 const LOWEST_LIGHT = 48 * RADIAN; // 광원이 이보다 눕지 않게 해, 그림자가 지나치게 길어지는 것을 막음
 const POSTURE = {limit: 35 * RADIAN, patience: 1200, time: 900}; // 이보다 크게 기운 채로 있으면 자세를 바꾼 것으로 보고 천천히 맞춤
-const SWAY = {most: 3.5 * RADIAN, gain: 0.4}; // 메뉴에서 시야가 도는 각도의 한계와, 기울인 각도에 대한 비율
+const SWAY = {most: 5 * RADIAN, gain: 0.4}; // 메뉴에서 고개를 돌리는 각도의 한계와, 기울인 각도에 대한 비율
 
 export const sunlight = SUN.clone(); // 지금 햇빛이 오는 쪽. 굴리는 상자에만 쓰고, 책상의 그림자는 늘 SUN을 따름
 export const roomTurn = new THREE.Matrix3(); // 처음 자세에서 본 방을 지금 화면에 맞추는 회전
-export const sway = {x: 0, y: 0}; // 시야가 오른쪽과 위쪽으로 돈 각도
+export const sway = {x: 0, y: 0}; // 고개를 오른쪽과 위쪽으로 돌린 각도
 
 let up = null, posture = null, menuPosture = null; // 중력의 반대쪽: 지금, 광원의 기준, 시야의 기준
 let lastRead = 0, lastShaken = -Infinity, awayTime = 0, isAdjusting = false;
@@ -26,11 +26,11 @@ const approach = (elapsed, time) => 1 - Math.exp(-elapsed / time);
 const swayTarget = isLooking => {
   if (!isLooking || !up || prefersReducedMotion()) return {x: 0, y: 0};
   menuPosture ||= up.clone();
-  /* 방에 가만히 있는 눈이 화면에서 보아 어느 쪽으로 갔는지 */
-  const eye = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(menuPosture, up));
-  const angle = Math.acos(clamp(eye.z, -1, 1)), across = Math.hypot(eye.x, eye.y) || 1;
+  /* 오른쪽을 들어 올리면 화면은 오른쪽을, 위쪽을 들어 올리면 위쪽을 향함 */
+  const facing = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(menuPosture, up));
+  const angle = Math.acos(clamp(facing.z, -1, 1)), across = Math.hypot(facing.x, facing.y) || 1;
   const turned = SWAY.most * Math.tanh(angle * SWAY.gain / SWAY.most);
-  return {x: eye.x / across * turned, y: eye.y / across * turned};
+  return {x: facing.x / across * turned, y: facing.y / across * turned};
 };
 
 /* gravity는 중력의 반대쪽 가속도, shaking은 중력을 뺀 가속도의 크기(m/s²) */

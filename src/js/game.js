@@ -8,7 +8,7 @@ import {addRecord, nextNumber} from './log-book.js';
 import {fitNotes, moveNotes, noteChanged} from './notes.js';
 import {DiceSim, STEP, TIME_SCALE} from './physics.js';
 import {countsFor, parseRules} from './rules.js';
-import {fitSamples, moveSamples} from './samples.js';
+import {fitSamples, moveSamples, openedSample} from './samples.js';
 import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
@@ -78,8 +78,8 @@ const drawFrame = now => {
   moveHop(elapsed);
   const stopped = (rolling || settling) && stepPhysics(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed), notesMoving = moveNotes(elapsed);
-  const isReading = isUp('log-book') || isUp('rule-book');
-  const {isMoving: tiltMoving, hasLightMoved} = moveTilt(elapsed, easeInOut(view.progress), view.open && !isReading);
+  const isBusy = isUp('log-book') || isUp('rule-book') || openedSample(); // 읽거나 고르는 동안에는 시야를 가만히 둠
+  const {isMoving: tiltMoving, hasLightMoved} = moveTilt(elapsed, easeInOut(view.progress), view.open && !isBusy);
   if (hasLightMoved) followSunlight();
   updateView();
   const binsMoving = floatBins(elapsed);

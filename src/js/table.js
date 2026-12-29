@@ -96,19 +96,16 @@ const tableSize = {width: 1, height: 1};
 let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0, shownSway = {x: 0, y: 0};
 const pulledBack = {distance: 1, x: 0, y: 0};
 
-/* {x, y}는 상자의 가운데를 축으로 시야가 더 도는 각도 */
+/* {x, y}는 카메라가 제자리에서 오른쪽과 위쪽으로 고개를 돌린 각도 */
 const placeCamera = (t, {x: swayX, y: swayY} = {x: 0, y: 0}) => {
   const tilt = TILT * t, turn = TURN * t, distance = lerp(closeDistance, pulledBack.distance, t);
   const x = pulledBack.x * t, y = pulledBack.y * t, aside = Math.sin(tilt) * distance;
   camera.position.set(x + Math.sin(turn) * aside, y - Math.cos(turn) * aside, Math.cos(tilt) * distance);
   camera.up.set(-Math.sin(turn), Math.cos(turn), 0);
   camera.lookAt(x, y, 0);
-  if (swayX || swayY) {
-    camera.translateX(Math.tan(swayX) * distance);
-    camera.translateY(Math.tan(swayY) * distance);
-    camera.lookAt(x, y, 0);
-  }
   camera.translateX(-view.pan);
+  camera.rotateY(-swayX);
+  camera.rotateX(swayY);
   camera.updateWorldMatrix(false, false);
 };
 export const updateView = () => {
