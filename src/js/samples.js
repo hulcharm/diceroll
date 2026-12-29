@@ -228,10 +228,10 @@ const lyingTurn = () => {
   const axis = Z_AXIS.clone().cross(far.applyQuaternion(turn)).normalize();
   return new THREE.Quaternion().setFromAxisAngle(axis, Math.asin(drop / length)).multiply(turn);
 };
-/* 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴 */
+/* 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴. 그 밑으로는 palette.js에 적힌 차례 */
 const orderFrom = id => {
   const count = CLOTHS.length, top = CLOTHS.findIndex(cloth => cloth.id === id);
-  return CLOTHS.map((_, i) => (top + 1 + i) % count);
+  return CLOTHS.map((_, i) => (top + count - 1 - i) % count);
 };
 const angleAt = (angles, slot) => {
   const at = slot * (angles.length - 1) / Math.max(1, CLOTHS.length - 1), low = Math.min(angles.length - 2, Math.floor(at));
