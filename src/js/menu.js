@@ -28,6 +28,7 @@ const showBook = book => {
   takeNote(book, () => raiseBook(book));
   setPressed('log-button', book === 'log');
   setPressed('rules-button', book === 'rules');
+  wake(); // 주사위가 바뀌지 않아도 탁자의 노트는 움직여야 함
 };
 const setMenuOpen = open => {
   if (!sim) return;
@@ -51,18 +52,12 @@ $('menu-toggle').onclick = () => {
   unlockSound();
   setMenuOpen(!view.open);
 };
-app.addEventListener('putaway', () => {
-  showBook(null);
-  wake();
-});
+app.addEventListener('putaway', () => showBook(null));
 ruleBook.onUse = usage => { // 노트가 내려가 보관함이 보인 다음 주사위를 바꿈
   showBook(null);
   changeDiceFor(usage, 320);
 };
-export const toggleBook = book => {
-  showBook(wanted === book ? null : book);
-  wake();
-};
+export const toggleBook = book => showBook(wanted === book ? null : book);
 $('log-button').onclick = () => toggleBook('log');
 $('rules-button').onclick = () => toggleBook('rules');
 /* 주사위 상자와 천 견본을 함께 엶. 하나라도 열려 있으면 닫음 */
