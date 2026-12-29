@@ -213,6 +213,17 @@ void main() {
   vec3 mirror = reflectance + (max(vec3(1. - rough), reflectance) - reflectance) * pow(1. - toView, 5.);
   float sharpness = mix(420., 14., sqrt(rough));
   float spot = pow(max(dot(N, normalize(L + V)), 0.), sharpness) * (sharpness + 8.) / 80.;
+  #ifdef GLOSS
+    /* 둥근 모서리에 맺히는 등불들. 등불은 화면의 흰색보다 훨씬 밝아서, 조금만 비쳐도 하얗게 보임.
+       가까이 있는 등불로 여겨, 모서리의 일부에만 맺히고 양 끝이 가늘어지게 함 */
+    #define GLINT(lamp, outer, inner) smoothstep(outer, inner, dot(N, normalize(normalize(lamp - place * .55) + V)))
+    vec3 place = (vWorld - vCenter) / (reach * scale);
+    float flatness = 0.;
+    for (int i = 0; i < 20; i++) { if (i >= planeCount) break; flatness = max(flatness, dot(n, planes[i].xyz)); }
+    float lamps = GLINT(L, .972, .99) * mix(.3, 1., shadow) + .9 * GLINT(vec3(.62, -.42, .66), .98, .994) + .6 * GLINT(vec3(-.62, -.5, .6), .984, .995);
+    lamps *= mix(1., .12, smoothstep(.99, .9995, flatness)); // 넓은 면이 통째로 하얘져 숫자를 가리지 않게 함
+    glow += (1. - inked) * lamps * GLOSS * mix(vec3(1.), color + .6, shine);
+  #endif
   vec3 result = color * (1. - shine) * mix(1., .5 + .62 * facing * mix(.35, 1., shadow), lit);
   result += min(room(reflect(-V, N), rough), vec3(mix(9., 1.18, shine))) * mirror + mirror * spot * facing * shadow + glow;
   result *= 1. - .35 * inked * smoothstep(0., .6, 1. - painted.b);
@@ -235,7 +246,7 @@ export const createDieMaterial = (kind, style, numbers) => {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT.replace('SURFACE', () => style.surface || '').replace('RELIEF', (style.relief ?? 0.02).toFixed(3)),
-    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: style.sharpness.toFixed(1), DARKEST: style.darkest.toFixed(2)}, ...style.isCarved && {CARVED: ''}},
+    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: style.sharpness.toFixed(1), DARKEST: style.darkest.toFixed(2)}, ...style.isCarved && {CARVED: ''}, ...style.gloss && {GLOSS: style.gloss.toFixed(2)}},
     extensions: {derivatives: true},
     lights: true,
     uniforms: {
