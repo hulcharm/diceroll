@@ -5,7 +5,7 @@ import {createDieMesh} from './dice-mesh.js';
 import {random, vec} from './geometry.js';
 import {addRecord, nextNumber} from './log-book.js';
 import {DiceSim, STEP, TIME_SCALE} from './physics.js';
-import {parseRules} from './rules.js';
+import {countsFor, parseRules} from './rules.js';
 import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
 import {DEFAULT_RULE, MAX_DICE, save, state} from './state.js';
@@ -225,6 +225,30 @@ export const putBackOne = kind => {
 };
 export const putBackAll = kind => {
   sim.dice.filter(die => die.kind === kind && !die.flying).forEach((die, i) => setTimeout(putBack, i * 70, die));
+};
+
+/* 규칙에 쓸 주사위로 바꿈. 손으로 고를 때처럼 하나씩, 필요 없는 것을 먼저 넣고 모자란 것을 꺼냄 */
+let changes = [], changeTimer = 0;
+const PUT_DELAY = 110, TAKE_DELAY = 130, TURNOVER_DELAY = 260;
+const nextChange = () => {
+  const change = changes.shift();
+  if (!change) return;
+  change.run();
+  changeTimer = setTimeout(nextChange, change.delay);
+};
+export const changeDiceFor = (usage, delay) => {
+  finishDiceChange();
+  const counts = countsFor(usage, state.counts, MAX_DICE), extraOf = kind => counts[kind] - state.counts[kind];
+  const repeat = (kind, count, change) => Array.from({length: Math.max(0, count)}, () => ({run: () => change(kind), delay: change === putBackOne ? PUT_DELAY : TAKE_DELAY}));
+  const puts = KINDS.flatMap(kind => repeat(kind, -extraOf(kind), putBackOne)), takes = KINDS.flatMap(kind => repeat(kind, extraOf(kind), takeOut));
+  if (puts.length && takes.length) puts[puts.length - 1].delay = TURNOVER_DELAY;
+  changes = [...puts, ...takes];
+  changeTimer = setTimeout(nextChange, delay);
+};
+/* 바꾸던 것이 남아 있으면 한꺼번에 마침 */
+export const finishDiceChange = () => {
+  clearTimeout(changeTimer);
+  changes.splice(0).forEach(change => change.run());
 };
 
 /* 물리 엔진을 불러온 다음 한 번 부름 */

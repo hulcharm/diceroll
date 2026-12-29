@@ -1,9 +1,9 @@
 /* 메뉴 열고 닫기와 메뉴 버튼 */
 import {buildBins} from './bins.js';
-import {landFloatingDice, sim, wake} from './game.js';
+import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
-import {holdPencil, isHoldingPencil, resizeRuleBook, showRuleBook} from './rule-book.js';
+import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
 import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
 import {unlockSound} from './sound.js';
@@ -20,6 +20,7 @@ const showBook = book => {
 const setMenuOpen = open => {
   if (!sim) return;
   if (open) buildBins();
+  finishDiceChange();
   view.open = open;
   releaseHeld();
   showBook(null);
@@ -39,6 +40,10 @@ $('menu-toggle').onclick = () => {
   setMenuOpen(!view.open);
 };
 app.addEventListener('putaway', () => showBook(null));
+ruleBook.onUse = usage => { // 노트가 내려가 보관함이 보인 다음 주사위를 바꿈
+  showBook(null);
+  changeDiceFor(usage, 320);
+};
 $('log-button').onclick = () => showBook(isUp('log-book') ? null : 'log');
 $('rules-button').onclick = () => showBook(isUp('rule-book') ? null : 'rules');
 $('sound-button').onclick = () => {

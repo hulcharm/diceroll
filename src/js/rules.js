@@ -455,6 +455,21 @@ const matchesUsage = (usage, dice) => {
     && usage.every(({kinds, min, max}) => countOf(kinds) >= min && countOf(kinds) <= max);
 };
 
+/* 지금의 개수 counts({종류: 개수})를 규칙에 맞게 되도록 조금만 바꾼 개수. 모두 합쳐 limit개까지. 맞출 수 없으면 null */
+export const countsFor = (usage, counts, limit) => {
+  if (usage.reduce((sum, {min}) => sum + min, 0) > limit) return null;
+  const next = Object.fromEntries(Object.keys(counts).map(kind => [kind, usage.some(({kinds}) => kinds.includes(kind)) ? counts[kind] : 0]));
+  const total = kinds => kinds.reduce((sum, kind) => sum + next[kind], 0);
+  const fewest = kinds => kinds.reduce((a, b) => next[b] < next[a] ? b : a); // 같으면 먼저 적은 종류
+  const most = kinds => kinds.reduce((a, b) => next[b] >= next[a] ? b : a); // 같으면 나중에 적은 종류
+  for (const {kinds, min, max} of usage) {
+    while (total(kinds) < min) next[fewest(kinds)]++;
+    while (total(kinds) > max) next[most(kinds)]--;
+  }
+  while (total(Object.keys(next)) > limit) next[most(usage.filter(({kinds, min}) => total(kinds) > min).flatMap(({kinds}) => kinds))]--;
+  return next;
+};
+
 /* ---------- 규칙 한 벌 ---------- */
 const EQUALS = /[=＝:：]/;
 const normalize = text => text.normalize('NFKC').replace(/[−–—]/g, '-').replace(/[∼〜～]/g, '~').replace(/、/g, ',');

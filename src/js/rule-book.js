@@ -2,15 +2,16 @@
    보이는 글자는 캔버스에 그린 것이고, 진짜 글자는 자리와 누르기만 맡음. 쉴 때와 넘길 때 같은 그림을 써서 글자가 변하지 않음 */
 import {Flipbook} from './flipbook.js';
 import {clipToPaper, drawRings, makeSheet, paperSize, TAB_WIDTH, tint, writePageNumber} from './paper.js';
-import {parseRules} from './rules.js';
+import {countsFor, parseRules} from './rules.js';
 import {sounds} from './sound.js';
-import {DEFAULT_RULE, MAX_RULES, save, state} from './state.js';
-import {$, animate, clamp, createCanvas, element, gradient, pixelRatio, prefersReducedMotion, setPressed, sizeCanvas} from './util.js';
+import {DEFAULT_RULE, MAX_DICE, MAX_RULES, save, state} from './state.js';
+import {$, animate, clamp, createCanvas, element, gradient, isUp, pixelRatio, prefersReducedMotion, setPressed, sizeCanvas} from './util.js';
 
 export const GRID = 22; // 모눈 한 칸이자 글 한 줄
 export const LIST_TOP = 24; // 종이의 위쪽에서 목록이 시작하는 곳까지
 const FIRST_LINE = 30, TEXT_LEFT = 32, GRID_OFFSET = 10;
-const INK = '#2c3c70';
+const INK = '#2c3c70', GREEN = '#2f7d4a';
+const CIRCLE_TIME = 380;
 const CIRCLE_SVG = `<svg viewBox="0 0 66 36" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke"
   d="M14 6C30-1 58 2 61 15 64 29 38 34 21 32 5 30-1 21 4 13 8 6 22 2 40 3"/></svg>`;
 
@@ -23,7 +24,8 @@ let pages = []; // 장마다 규칙을 담은 요소
 let inks = []; // 장마다 글자만 그려 둔 캔버스
 let shownPage = 0;
 let stopCircle = null; // 동그라미를 긋는 중이면 멈추는 함수
-export const ruleBook = {onEdit: () => {}}; // onEdit(규칙 번호): 고치려고 골랐을 때. -1이면 새 규칙
+/* onEdit(규칙 번호): 고치려고 골랐을 때. -1이면 새 규칙. onUse(usage): '사용' 옆의 보관함 그림을 눌렀을 때 */
+export const ruleBook = {onEdit: () => {}, onUse: () => {}};
 
 export const isEditorOpen = () => !$('editor').hidden;
 /* 모눈의 세로줄에 맞춘 오른쪽 끝 */
@@ -34,14 +36,46 @@ const createRow = index => {
   const rule = state.rules[index] || DEFAULT_RULE, row = element('div', 'rule'), button = element('button', 'rule-button');
   const name = element('strong', '', rule.name);
   name.insertAdjacentHTML('beforeend', CIRCLE_SVG);
-  button.append(name, element('small', '', rule.text.trim()));
-  if (parseRules(rule.text).some(line => line.error)) button.append(element('small', 'error', '잘못 적은 줄이 있습니다'));
+  const lines = parseRules(rule.text.trim()), usageLine = lines.find(({usage}) => usage && countsFor(usage, state.counts, MAX_DICE));
+  button.append(name, createRuleText(rule.text.trim(), usageLine?.no));
+  if (lines.some(line => line.error)) button.append(element('small', 'error', '잘못 적은 줄이 있습니다'));
   button.setAttribute('role', 'radio');
   button.setAttribute('aria-checked', state.selectedRule === index);
   button.onclick = () => selectRule(index);
   row.index = index;
   row.append(button);
+  if (usageLine) row.append(createUseButton(index, usageLine.usage));
   return row;
+};
+/* 쓸 주사위를 정한 줄(usageNo) 끝에는 보관함 그림의 자리를 둠. 그림만 다음 줄로 넘어가지 않게 마지막 낱말과 묶음 */
+const createRuleText = (text, usageNo) => {
+  const body = element('small');
+  text.split('\n').forEach((line, i) => {
+    if (i) body.append('\n');
+    if (i + 1 !== usageNo) return body.append(line);
+    const [, start, lastWord] = line.trimEnd().match(/^(.*?)(\S+)$/), end = element('span', 'usage-end', lastWord);
+    end.append(element('i', 'usage-icon'));
+    body.append(start, end);
+  });
+  return body;
+};
+const createUseButton = (index, usage) => {
+  const button = element('button', 'use-button');
+  button.setAttribute('aria-label', '이 규칙에 쓸 주사위로 바꾸기');
+  button.onclick = () => {
+    const isChosen = state.selectedRule === index;
+    selectRule(index);
+    setTimeout(() => { if (isUp('rule-book')) ruleBook.onUse(usage); }, isChosen ? 0 : CIRCLE_TIME + 60); // 동그라미를 다 그은 다음
+  };
+  return button;
+};
+/* 그림이 놓인 자리에 그보다 넓은 버튼을 겹침 */
+const placeUseButton = row => {
+  const icon = row.querySelector('.usage-icon'), button = row.querySelector('.use-button');
+  if (!icon) return;
+  const {left, top} = row.getBoundingClientRect(), box = icon.getBoundingClientRect();
+  button.style.left = `${box.left - left - 4}px`;
+  button.style.top = `${box.top - top + box.height / 2 - 19}px`;
 };
 const selectRule = index => {
   if (state.selectedRule === index) return;
@@ -71,6 +105,7 @@ export const layOutRules = ruleToShow => {
     return pages.length - 1;
   });
   container.replaceChildren(...pages);
+  rows.forEach(placeUseButton);
   if (state.rules.length < MAX_RULES) placeNewRuleSpot(spots[spots.length - 1].bottom - pageTop);
   inks = [];
   flipbook.jumpTo(ruleToShow === undefined ? flipbook.page : pageOf[ruleToShow + 1]);
@@ -108,11 +143,44 @@ export const drawTextOf = (root, c, origin, colorOf) => {
     }
   }
 };
+/* 옆에서 본 보관함의 뚜껑이 열리고 화살표가 나오는 그림. 통에 가린 화살표는 그리지 않음 */
+const drawOpenBin = (c, x, y) => {
+  const draw = (points, isClosed) => {
+    c.beginPath();
+    points.forEach(point => c.lineTo(...point));
+    if (isClosed) c.closePath();
+    c.stroke();
+  };
+  c.save();
+  c.translate(x, y);
+  c.scale(0.625, 0.625);
+  Object.assign(c, {strokeStyle: GREEN, lineWidth: 2.5, lineCap: 'round', lineJoin: 'round'});
+  draw([[3.4, 19.6], [26.6, 19.4], [26.1, 38], [3.9, 38]], true);
+  c.save();
+  c.translate(1.6, 15.8);
+  c.rotate(-0.52);
+  draw([[0, -6.2], [26.5, -5.9], [26.3, 0], [0.2, 0.2]], true);
+  c.restore();
+  c.beginPath();
+  c.rect(-5, -10, 60, 28.6);
+  c.rect(28.4, 18.6, 27, 20);
+  c.clip();
+  c.beginPath();
+  c.moveTo(11.5, 24);
+  c.bezierCurveTo(13, 14.5, 22, 10, 39, 10);
+  c.stroke();
+  draw([[33, 4], [39.6, 10], [33.2, 16.4]]);
+  c.restore();
+};
 const inkOf = index => {
   if (inks[index]) return inks[index];
   const {clientWidth: width, clientHeight: height} = list, [canvas, c] = createCanvas(width, height);
   if (pages[index]) {
     drawTextOf(pages[index], c, list.getBoundingClientRect(), style => style.getPropertyValue('--text'));
+    for (const icon of pages[index].querySelectorAll('.usage-icon')) {
+      const box = icon.getBoundingClientRect(), origin = list.getBoundingClientRect();
+      drawOpenBin(c, box.left - origin.left + 7, box.top - origin.top + box.height / 2 - 12);
+    }
     writePageNumber(c, index, pages.length, rightEdge(width), height - 17);
   }
   return inks[index] = canvas;
@@ -214,7 +282,7 @@ const showPage = (index, {drawCircle: animated = false} = {}) => {
   };
   Object.assign(canvas.style, {width: `${width}px`, height: `${height}px`});
   if (!animated || prefersReducedMotion() || !draw(0.01)) return draw(1);
-  stopCircle = animate(380, t => draw(1 - (1 - t) ** 1.7), () => { stopCircle = null; });
+  stopCircle = animate(CIRCLE_TIME, t => draw(1 - (1 - t) ** 1.7), () => { stopCircle = null; });
 };
 const drawPageTabs = index => {
   const canvas = $('flag-tabs');
