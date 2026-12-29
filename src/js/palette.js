@@ -3,14 +3,15 @@
 /* 숫자: font($는 크기. 없으면 Nunito), spacing(자간), margin(면 가장자리와의 사이), mark(6과 9의 표시),
    outline(윤곽만 그릴 때의 굵기), roman(로마 숫자로 적을 때의 가장 큰 높이). 길이는 글자 크기나 면의 안쪽 반지름에 대한 비율
    테두리: isEdged(둥근 모서리를 칠함), inset과 lineWidth(면 안쪽의 선)
-   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), sharpness(뒷면의 모서리가 비치는 또렷함), darkest(그늘진 뒷면의 밝기), isCarved(음각), relief(숫자의 높이),
+   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), sharpness(뒷면의 모서리가 비치는 또렷함), darkest(그늘진 뒷면의 밝기), isClear(맑아서 그림자에 빛이 떨어짐), isCarved(음각), relief(숫자의 높이),
    haze(보관함 속에 비치는 색), surface(무늬를 만드는 GLSL. 쓸 수 있는 것은 dice-material.js의 surface 함수에) */
 const numbers = {spacing: -0.045, margin: 0.07, mark: 'bar'};
 export const DICE_STYLES = [
   {...numbers, id: 'ivory', name: '상아', body: '#f4e7d2', ink: '#5e1420', roughness: 0.45},
-  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.03, density: 1.8, sharpness: 22, darkest: 0.6, surface: `
-    color = exp(-density * (depth + .15) * (1. - body)) * (vec3(.62, .3, .34) + 1.2 * throughGlass(ray, back, depth)); // 앞의 것은 속을 떠도는 빛
-    glow = body * caustic * .35;
+  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.03, density: 2, sharpness: 22, darkest: 0.6, isClear: true, surface: `
+    float path = depth;
+    vec3 seen = throughGlass(ray, back, path);
+    color = exp(-density * (path + .1) * (1. - body)) * seen * 1.5;
     lit = 0.;`},
   {...numbers, id: 'galaxy', name: '은하', mark: 'star', font: '800 $px Orbitron', body: '#070a26', second: '#5a1f9e', third: '#12a0b8', haze: '#4b3a9e',
     ink: '#f1f3fa', inkMetal: 0.25, roughness: 0.1, surface: `

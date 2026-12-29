@@ -16,6 +16,19 @@ const createNoise = () => {
   });
 };
 
+/* 맑은 주사위를 지난 햇빛. 주사위를 공으로 어림해, p가 그림자 속인 정도와 햇빛이 모인 정도(0..1)를 구함 */
+const GLASS_LIGHT = `
+float shadeAt(vec3 p, vec3 center, float radius) {
+  vec3 L = normalize(sun), toCenter = center - p;
+  return smoothstep(1.2, .8, length(toCenter - L * dot(toCenter, L)) / radius);
+}
+float gatheredAt(vec3 p, vec3 center, float radius) {
+  vec3 L = normalize(sun);
+  vec2 away = -normalize(L.xy), q = p.xy - center.xy + L.xy / L.z * (center.z - p.z) - away * radius * .1;
+  q = vec2(dot(q, away) * .72, dot(q, vec2(-away.y, away.x))) / radius;
+  return exp(-dot(q, q) * 6.) * shadeAt(p, center, radius);
+}`;
+
 const VERTEX = `
 #include <common>
 #include <shadowmap_pars_vertex>
@@ -54,7 +67,7 @@ uniform sampler3D noise;
 uniform vec4 planes[20];
 uniform int planeCount;
 uniform vec3 clothTint, body, second, third, ink, edge, sun, floorColor;
-uniform float inkMetal, metal, roughness, density, size;
+uniform float inkMetal, metal, roughness, density, size, reach;
 
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 vec3 hash3(vec3 p) { return vec3(hash(p), hash(p + 17.3), hash(p + 41.7)); }
@@ -84,22 +97,38 @@ vec3 glitter(vec3 p, vec3 ray, vec3 V) {
   }
   return sum;
 }
-/* from에서 d쪽으로 보이는 바닥의 천. 주사위가 드리운 그림자는 공으로 어림함 */
+${GLASS_LIGHT}
+/* from에서 d쪽으로 보이는 바닥의 천. 주사위 그림자 속은 어둡고, 주사위를 지난 햇빛이 모인 곳은 붉게 밝음 */
 vec3 floorAt(vec3 from, vec3 d) {
-  float radius = .5 * size * length(vTurn[0]);
-  vec3 L = normalize(sun), p = from + d * min(max(from.z - vCenter.z + radius, 0.) / max(-d.z, .1), 6. * radius), toCenter = vCenter - p;
-  float shade = smoothstep(1.25, .8, length(toCenter - L * dot(toCenter, L)) / radius);
-  return texture2D(cloth, p.xy / ${CLOTH_TILE}.).rgb * clothTint * (1. - .4 * shade);
+  float scale = length(vTurn[0]), radius = reach * scale, ground = vCenter.z - size * scale;
+  vec3 p = from + d * min(max(from.z - ground, 0.) / max(-d.z, .1), 6. * radius);
+  vec3 seen = texture2D(cloth, p.xy / ${CLOTH_TILE}.).rgb * clothTint, bright = mix(seen, vec3(.2 + dot(seen, vec3(.33))), .6);
+  return seen * (1. - .72 * shadeAt(p, vCenter, radius)) + bright * body * 3.6 * gatheredAt(p, vCenter, radius);
 }
-/* 맑은 주사위 너머로 보이는 것. 눈길은 뒷면에서 다시 꺾여 나가고, 너무 비스듬하면 뒷면에 되비침 */
-vec3 throughGlass(vec3 ray, vec3 back, float depth) {
+/* 맑은 주사위 너머로 보이는 것. 눈길은 뒷면에서 꺾여 나가고, 너무 비스듬하면 되비쳐 다른 면으로 나감. path는 유리 속을 지난 거리 */
+vec3 throughGlass(vec3 ray, vec3 back, inout float path) {
   float scale = length(vTurn[0]);
-  vec3 r = normalize(vTurn * ray), face = normalize(back), from = vWorld + r * depth * size * scale, out_ = refract(r, -face, 1.5);
-  if (dot(out_, out_) < .01) out_ = reflect(r, face);
-  return mix(floorAt(from, out_), vec3(.5 + .25 * out_.z), smoothstep(-.3, .1, out_.z)); // 위로 나가면 방의 빛이 보임
+  mat3 turn = vTurn / scale;
+  vec3 face = normalize(back) * turn, from = vPosition + ray * path * size, leaving = refract(ray, -face, 1.5);
+  if (dot(leaving, leaving) < .01) {
+    vec3 again = reflect(ray, face);
+    float away = 1e3;
+    for (int i = 0; i < 20; i++) {
+      if (i >= planeCount) break;
+      float toward = dot(again, planes[i].xyz), t = (planes[i].w - dot(from, planes[i].xyz)) / toward;
+      if (toward > .001 && t > .001 && t < away) { away = t; face = planes[i].xyz; }
+    }
+    away = min(away, 2. * size);
+    from += again * away;
+    path += away / size;
+    leaving = refract(again, -face, 1.5);
+    if (dot(leaving, leaving) < .01) leaving = reflect(again, face); // 두 번 되비친 다음은 더 따라가지 않음
+  }
+  vec3 d = normalize(turn * leaving);
+  return mix(floorAt(vCenter + vTurn * from, d), vec3(.3 + .3 * d.z), smoothstep(-.25, .15, d.z));
 }
-/* p: 주사위 안의 자리, n: 면의 방향, ray: 속으로 꺾여 들어간 눈길, depth: 뒷면까지의 거리, inside: 뒷면의 밝기, caustic: 속에서 햇빛이 모인 정도, back: 뒷면의 방향 */
-void surface(vec3 p, vec3 n, vec3 ray, vec3 V, float depth, float inside, float caustic, vec3 back, inout vec3 color, inout float rough, inout float lit, inout vec3 glow) {
+/* p: 주사위 안의 자리, n: 면의 방향, ray: 속으로 꺾여 들어간 눈길, depth: 뒷면까지의 거리, inside: 뒷면의 밝기, back: 뒷면의 방향 */
+void surface(vec3 p, vec3 n, vec3 ray, vec3 V, float depth, float inside, vec3 back, inout vec3 color, inout float rough, inout float lit, inout vec3 glow) {
   SURFACE
 }
 void main() {
@@ -117,7 +146,7 @@ void main() {
     edged = max(edged, smoothstep(.9985, .985, flatness));
   #endif
   vec3 ray = refract(-toEye, n, 1. / 1.5), back = N;
-  float depth = 1., inside = 1., caustic = 0.;
+  float depth = 1., inside = 1.;
   #ifdef CLEAR
     /* 뒷면들을 거리에 따라 섞어, 뒷면의 모서리가 조각난 무늬로 비치지 않게 함 */
     float total = 0., nearest = 1e3;
@@ -139,13 +168,11 @@ void main() {
     back = turn * back / max(total, 1e-20);
     depth /= max(total, 1e-20);
     inside = mix(1.15, mix(DARKEST, 1.15, smoothstep(-.8, .9, dot(back, -L))), smoothstep(.2, 1., depth)); // 얇은 곳은 어두워지지 않음
-    /* 햇빛이 속을 지나 반대쪽에 모인 밝은 곳 */
-    caustic = pow(max(dot(normalize(reflect(turn * ray, normalize(back))), normalize(vec3(.35, -.5, .75))), 0.), 6.);
   #endif
 
   vec3 color = body, glow = vec3(0.);
   float rough = roughness, shine = metal, lit = 1.;
-  surface(vPosition / size, n, ray, V, depth, inside, caustic, back, color, rough, lit, glow);
+  surface(vPosition / size, n, ray, V, depth, inside, back, color, rough, lit, glow);
 
   #ifdef CARVED
     /* 끌로 판 숫자: 바닥은 거칠고, 햇빛 쪽 벽 밑에는 그늘이, 반대쪽 모서리에는 밝은 테가 생김 */
@@ -189,6 +216,8 @@ void main() {
   gl_FragColor = vec4(result, 1.);
 }`;
 
+/* 주사위를 공으로 어림할 때의 반지름 */
+const reachOf = kind => (shapeOf(kind).height + shapeOf(kind).radius) / 2;
 /* 주사위에 비치는 바닥. 모든 주사위가 나눠 씀 */
 const floor = {floorColor: {value: new THREE.Color()}, clothTint: {value: new THREE.Color()}, cloth: {value: null}};
 export const setFloorBehind = cloth => {
@@ -210,9 +239,48 @@ export const createDieMaterial = (kind, style, numbers) => {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
       numbers: {value: numbers}, noise: {value: noise}, sun: {value: SUN}, ...floor,
       planes: {value: Array.from({length: 20}, (_, i) => faces[i] ? new THREE.Vector4(...faces[i].normal.toArray(), faces[i].distance) : new THREE.Vector4())},
-      planeCount: {value: faces.length}, size: {value: height},
+      planeCount: {value: faces.length}, size: {value: height}, reach: {value: reachOf(kind)},
       body: color(style.body), second: color(style.second), third: color(style.third), ink: color(style.ink), edge: color(style.edge),
       inkMetal: {value: style.inkMetal || 0}, metal: {value: style.metal || 0}, roughness: {value: style.roughness}, density: {value: style.density || 0},
     },
   });
+};
+
+/* 맑은 주사위의 그림자 속에 떨어지는 붉은빛. 주사위에 붙여 두면 늘 그 밑의 바닥에 그려지고, 주사위가 높이 뜨면 흐려짐 */
+const glowSquare = new THREE.PlaneGeometry(1, 1);
+const glowMaterial = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, visible: false,
+  uniforms: {sun: {value: SUN}, tint: {value: new THREE.Color()}, ...floor},
+  vertexShader: `
+uniform vec3 sun;
+varying vec3 vWorld, vCenter;
+varying float vRadius;
+void main() {
+  vCenter = modelMatrix[3].xyz;
+  vRadius = length(modelMatrix[0].xyz);
+  vWorld = vec3(vCenter.xy - sun.xy / sun.z * vCenter.z + position.xy * vRadius * 5., .008);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
+}`,
+  fragmentShader: `
+uniform vec3 sun, tint, clothTint;
+uniform sampler2D cloth;
+varying vec3 vWorld, vCenter;
+varying float vRadius;
+${GLASS_LIGHT}
+void main() {
+  vec3 seen = texture2D(cloth, vWorld.xy / ${CLOTH_TILE}.).rgb * clothTint;
+  float low = smoothstep(4., 1.2, vCenter.z / vRadius);
+  gl_FragColor = vec4(mix(seen, vec3(.2 + dot(seen, vec3(.33))), .6) * tint * 1.1 * gatheredAt(vWorld, vCenter, vRadius) * low, 1.);
+}`,
+});
+export const createGlow = kind => {
+  const mesh = new THREE.Mesh(glowSquare, glowMaterial);
+  mesh.scale.setScalar(reachOf(kind)); // 셰이더는 크기만 읽음
+  mesh.frustumCulled = false; // 자리를 셰이더가 정함
+  mesh.renderOrder = 1; // 그림자 다음
+  return mesh;
+};
+export const setGlow = ({body, isClear}) => {
+  glowMaterial.visible = !!isClear;
+  glowMaterial.uniforms.tint.value.set(body);
 };

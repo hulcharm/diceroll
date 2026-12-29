@@ -1,5 +1,5 @@
 /* 주사위 하나의 모양과 겉모습. 같은 종류의 주사위는 모양과 재질을 나눠 씀 */
-import {createDieMaterial} from './dice-material.js';
+import {createDieMaterial, createGlow, setGlow} from './dice-material.js';
 import {paintNumbers} from './dice-numbers.js';
 import {shapeOf, solidOf} from './geometry.js';
 import {freeCanvas} from './util.js';
@@ -57,11 +57,14 @@ const dress = (kind, style) => {
   return createDieMaterial(kind, style, map);
 };
 export const createDieMesh = kind => new THREE.Mesh(dieShapeOf(kind).geometry, materials[kind] ||= dress(kind, chosenStyle));
+/* 굴리는 주사위. 맑은 종류일 때는 그림자에 빛도 떨어뜨림 */
+export const createRollingDie = kind => createDieMesh(kind).add(createGlow(kind));
 /* 종류가 정해진 견본 주사위 */
 export const createSampleDie = (kind, style) => new THREE.Mesh(dieShapeOf(kind).geometry, dress(kind, style));
 /* 이미 만든 주사위의 재질을 그 자리에서 바꿔, 나눠 쓰는 주사위가 모두 바뀌게 함 */
 export const setDiceStyle = style => {
   chosenStyle = style;
+  setGlow(style);
   for (const [kind, material] of Object.entries(materials)) {
     const old = material.uniforms.numbers.value, {fragmentShader, defines, uniforms} = dress(kind, style);
     Object.assign(material, {fragmentShader, defines, needsUpdate: true});

@@ -2,7 +2,7 @@
 import {BIN_TOP, areLidsMoving, binOf, floatBins, moveLids, pointInBin, shadeBins} from './bins.js';
 import {fitDesk} from './desk.js';
 import {KINDS} from './dice-kinds.js';
-import {createDieMesh} from './dice-mesh.js';
+import {createRollingDie} from './dice-mesh.js';
 import {random, vec} from './geometry.js';
 import {addRecord, nextNumber} from './log-book.js';
 import {fitNotes, moveNotes, noteChanged} from './notes.js';
@@ -165,7 +165,7 @@ export const landFloatingDice = () => {
 
 /* ---------- 꺼내고 넣기 ---------- */
 const addMesh = die => {
-  die.mesh = createDieMesh(die.kind);
+  die.mesh = createRollingDie(die.kind);
   die.mesh.castShadow = die.mesh.receiveShadow = true;
   scene.add(die.mesh);
 };
