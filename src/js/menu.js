@@ -1,11 +1,11 @@
 /* 메뉴 열고 닫기와 메뉴 버튼 */
-import {buildBins, leaveBins} from './bins.js';
+import {leaveBins} from './bins.js';
 import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
 import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
-import {buildSamples, closeSample, openedSample} from './samples.js';
+import {closeSample, openedSample} from './samples.js';
 import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
 import {unlockSound} from './sound.js';
 import {save, state} from './state.js';
@@ -21,10 +21,6 @@ const showBook = book => {
 };
 const setMenuOpen = open => {
   if (!sim) return;
-  if (open) {
-    buildBins();
-    buildSamples();
-  }
   finishDiceChange();
   if (!open && view.open) leaveBins();
   view.open = open;

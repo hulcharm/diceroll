@@ -1,12 +1,13 @@
 /* 책상 위의 굴리는 상자와 카메라. 메뉴를 열면 카메라가 물러나 비스듬히 보고, 상자의 벽과 보관함이 나타남 */
 import {brightened, createFeltMap, fitFeltMap} from './felt.js';
 import {vec} from './geometry.js';
+import {SUN, deskShadow} from './shadow.js';
 import {$, clamp, easeInOut, lerp} from './util.js';
 
 const PIXELS_PER_MM = 6.02; // 아이폰의 460ppi, 3배 화면
 const PIXELS_PER_UNIT = 8 * PIXELS_PER_MM; // 길이 1(실물 25 mm)을 화면에서 8 mm로 보임
 const FIELD_OF_VIEW = 30, HALF_VIEW = Math.tan(FIELD_OF_VIEW / 2 * Math.PI / 180);
-const TILT = 17 * Math.PI / 180, TURN = 11 * Math.PI / 180; // 물러났을 때 기울고 도는 각도
+const TILT = 17 * Math.PI / 180, TURNS = {narrow: 17 * Math.PI / 180, wide: 11 * Math.PI / 180}; // 물러났을 때 기울고 도는 각도. 좁은 화면에서는 더 돌려 상자 양옆에 자리를 냄
 const RACK_DISTANCE = 14, RACK_WIDTH = 4.02;
 const MENU_HEIGHT = 91; // 보관함 가운데에서 화면 아래까지(px)
 export const BOX = {rim: 0.95, corner: 0.55, bottom: -0.35, top: 1.7};
@@ -33,8 +34,8 @@ const sun = new THREE.DirectionalLight('#fff', 0.75);
 const felt = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({map: createFeltMap()}));
 const shadows = new THREE.Mesh(plane(), new THREE.ShadowMaterial({opacity: 0.38}));
 const walls = new THREE.Mesh(undefined, [matte('#fff', 0.75), matte('#fff', 0.95)]);
-const boxShadow = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({color: '#180b04', transparent: true, opacity: 0.5, depthWrite: false}));
-sun.position.set(-6.4, 8.6, 18.6);
+const boxShadow = new THREE.Mesh(undefined, deskShadow);
+sun.position.copy(SUN);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -0.001;
@@ -79,13 +80,13 @@ const replaceGeometry = (mesh, geometry) => {
 /* ---------- 카메라 ---------- */
 /* progress: 물러난 정도(0..1). open을 향해 움직임. pan: 화면을 왼쪽으로 옮긴 거리 */
 export const view = {open: false, progress: 0, pan: 0};
-export const turnOf = () => TURN * easeInOut(view.progress);
+export const turnOf = () => pulledBack.turn * easeInOut(view.progress);
 const tableSize = {width: 1, height: 1};
 let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0;
-const pulledBack = {distance: 1, x: 0, y: 0};
+const pulledBack = {distance: 1, x: 0, y: 0, turn: 0};
 
 const placeCamera = t => {
-  const tilt = TILT * t, turn = TURN * t, distance = lerp(closeDistance, pulledBack.distance, t);
+  const tilt = TILT * t, turn = pulledBack.turn * t, distance = lerp(closeDistance, pulledBack.distance, t);
   const x = pulledBack.x * t, y = pulledBack.y * t, aside = Math.sin(tilt) * distance;
   camera.position.set(x + Math.sin(turn) * aside, y - Math.cos(turn) * aside, Math.cos(tilt) * distance);
   camera.up.set(-Math.sin(turn), Math.cos(turn), 0);
@@ -107,6 +108,27 @@ export const updateView = () => {
   shadows.scale.set(width * spread, height * spread, 1);
   rack.position.y = rackY;
   camera.updateMatrixWorld(true);
+};
+
+export const drawScene = () => {
+  renderer.state.buffers.stencil.setMask(255); // 그림자가 좁혀 둔 채로는 스텐실이 다 지워지지 않음
+  renderer.render(scene, camera);
+};
+/* 메뉴를 열어야 보이는 것까지 한 번 그려, 그림과 셰이더를 미리 그래픽 장치에 올려 둠.
+   바로 뒤에 원래 화면을 다시 그리므로 보이지 않음 */
+export const warmUp = () => {
+  const {progress} = view, changed = [];
+  view.progress = 1;
+  updateView();
+  scene.traverse(object => {
+    changed.push([object, object.visible, object.frustumCulled]);
+    Object.assign(object, {visible: true, frustumCulled: false});
+  });
+  drawScene();
+  for (const [object, visible, frustumCulled] of changed) Object.assign(object, {visible, frustumCulled});
+  view.progress = progress;
+  updateView();
+  drawScene();
 };
 
 /* ---------- 화면 크기에 맞추기 ---------- */
@@ -139,7 +161,7 @@ export const fitTable = () => {
   rack.position.z = -RACK_DISTANCE;
   rackY = -(height / 2 - MENU_HEIGHT) / pixelsPerUnit;
   rack.userData.drop = (MENU_HEIGHT + 0.3 * rackPixels) / pixelsPerUnit / rack.scale.y; // 화면 아래로 완전히 나가는 거리
-  fitPulledBack(width, height, {left: 8, right: width - 8, top: 14, bottom: height - MENU_HEIGHT - 0.2 * rackPixels - 5});
+  fitPulledBack(width, height, {left: 5, right: width - 5, top: 12, bottom: height - MENU_HEIGHT - 0.2 * rackPixels - 5});
   shownProgress = -1;
 };
 /* 다 물러나고 옆으로는 옮기지 않은 카메라로 볼 때의 값을 잼 */
@@ -152,20 +174,26 @@ export const measurePulledBack = measure => {
   shownProgress = -1;
   return measured;
 };
-/* 물러났을 때 상자가 보관함 위의 자리(area, px)에 꼭 맞게 보이는 거리와 중심을 찾음 */
+/* 화면이 넓은 정도(0..1). 넓으면 물건을 더 떼어 놓음 */
+export const roominess = () => clamp((tableSize.width / tableSize.height - 0.6) / 1.2, 0, 1);
+/* 물러났을 때 상자의 바닥과 벽의 안쪽이 보관함 위의 자리(area, px)에 꼭 맞게 보이는 거리와 중심을 찾음.
+   벽의 바깥쪽은 화면 밖으로 나가거나 보관함에 가려도 됨. 왼쪽 위 모서리의 왼쪽과 오른쪽 아래 모서리의 오른쪽에는 같은 폭이 남음 */
 const fitPulledBack = (width, height, area) => {
-  const x = (tableSize.width + BOX.rim - 0.05) / 2, y = (tableSize.height + BOX.rim - 0.05) / 2;
-  const corners = [-x, x].flatMap(x => [-y, y].flatMap(y => [BOX.bottom, BOX.top].map(z => vec(x, y, z))));
-  Object.assign(pulledBack, {distance: closeDistance * 1.5, x: 0, y: 0});
-  for (let i = 0; i < 14; i++) {
+  const x = tableSize.width / 2, y = tableSize.height / 2, rim = BOX.rim / 2;
+  const corners = [-x, x].flatMap(x => [-y, y].flatMap(y => [0, BOX.top].map(z => vec(x, y, z))));
+  const turn = lerp(TURNS.narrow, TURNS.wide, Math.min(1, 2 * roominess()));
+  Object.assign(pulledBack, {distance: closeDistance * 1.5, x: 0, y: 0, turn});
+  for (let i = 0; i < 24; i++) {
     placeCamera(1);
     const seen = corners.map(corner => toScreen(corner, width, height)), xs = seen.map(p => p.x), ys = seen.map(p => p.y);
-    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    const top = Math.min(...ys), bottom = Math.max(...ys), middle = (area.left + area.right) / 2;
     const unitsPerPixel = 2 * pulledBack.distance * HALF_VIEW / height;
-    const dx = ((left + right) / 2 - (area.left + area.right) / 2) * unitsPerPixel, dy = (bottom - area.bottom) * unitsPerPixel;
-    pulledBack.x += Math.cos(TURN) * dx + Math.sin(TURN) * dy;
-    pulledBack.y += Math.sin(TURN) * dx - Math.cos(TURN) * dy;
-    pulledBack.distance *= Math.max((right - left) / (area.right - area.left), (bottom - top) / Math.max(60, area.bottom - area.top));
+    const upperLeft = toScreen(vec(-x - rim, y + rim, BOX.top), width, height).x, lowerRight = toScreen(vec(x + rim, -y - rim, BOX.top), width, height).x;
+    const aside = (upperLeft + lowerRight - width) / 2, dx = aside * unitsPerPixel, dy = (bottom - area.bottom) * unitsPerPixel;
+    pulledBack.x += Math.cos(turn) * dx + Math.sin(turn) * dy;
+    pulledBack.y += Math.sin(turn) * dx - Math.cos(turn) * dy;
+    const reach = Math.max(middle - Math.min(...xs) + aside, Math.max(...xs) - aside - middle);
+    pulledBack.distance *= Math.max(2 * reach / (area.right - area.left), (bottom - top) / Math.max(60, area.bottom - area.top));
   }
 };
 export const toScreen = (position, width, height) => {

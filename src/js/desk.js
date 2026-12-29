@@ -10,9 +10,6 @@ const GRAIN = {width: 44, height: 21}, CARPET = 16; // 무늬 한 장이 덮는 
 /* 다른 것보다 먼저, 이 차례대로 그림 */
 const ORDER = {floor: -20, floorShadow: -19, front: -18, bevel: -17, top: -15, topShadow: -14};
 
-/* 물건이 책상에 드리운 그림자 */
-export const deskShadow = new THREE.MeshBasicMaterial({color: '#180b04', transparent: true, opacity: 0.5, depthWrite: false});
-
 const repeated = (image, width, height) => {
   const map = new THREE.CanvasTexture(image);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;

@@ -12,7 +12,7 @@ import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
 import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} from './status.js';
-import {camera, canvas, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
+import {camera, canvas, drawScene, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
 import {app, clamp, easeInOut, lerp, prefersReducedMotion} from './util.js';
 
 const FLIGHT_TIME = 640, OPEN_TIME = 520, CLOSE_TIME = 480, HOP_TIME = 260, HOP_HEIGHT = 0.55; // 뜨는 정도는 색 견본의 주사위와 같음
@@ -47,7 +47,7 @@ const render = () => {
     }
   }
   shadeBins();
-  renderer.render(scene, camera);
+  drawScene();
 };
 export const resizeTable = () => {
   const isHidden = !canvas.clientWidth || !canvas.clientHeight;

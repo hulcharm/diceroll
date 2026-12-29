@@ -1,16 +1,16 @@
 /* 시작 */
 import './input.js';
 import './menu.js';
-import {prepareBins} from './bins.js';
+import {buildBins} from './bins.js';
 import {resizeTable, startGame} from './game.js';
 import {applyLook} from './look.js';
 import {startMotion} from './motion.js';
 import {loadPhysics} from './physics.js';
 import {buildSamples} from './samples.js';
 import {showAlert} from './status.js';
-import {canvas} from './table.js';
+import {canvas, warmUp} from './table.js';
 
-const FONT_WAIT = 4000, SAMPLES_DELAY = 1100; // 보관함을 다 만든 다음
+const FONT_WAIT = 4000;
 const loadNumberFont = () => Promise.race([
   document.fonts.load('900 40px Nunito', '0123456789').catch(() => {}),
   new Promise(resolve => setTimeout(resolve, FONT_WAIT)),
@@ -23,8 +23,10 @@ try {
   await loadNumberFont();
   applyLook();
   startGame();
-  prepareBins();
-  setTimeout(buildSamples, SAMPLES_DELAY);
+  /* 메뉴를 처음 열 때 멈칫하지 않도록, '불러오는 중'이 보이는 동안 다 만들어 둠 */
+  buildBins();
+  buildSamples();
+  warmUp();
   new ResizeObserver(resizeTable).observe(canvas);
 } catch (error) {
   showAlert(`물리 엔진을 불러오지 못했습니다. 페이지를 새로 고쳐 주십시오. (${error?.message || error})`);

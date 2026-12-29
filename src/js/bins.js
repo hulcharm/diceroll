@@ -121,16 +121,6 @@ const createBin = kind => {
 };
 export const binOf = kind => bins[kind] ||= createBin(kind);
 export const buildBins = () => KINDS.forEach(binOf);
-/* 메뉴를 처음 열 때 멈칫하지 않도록 틈틈이 미리 만듦 */
-export const prepareBins = () => KINDS.forEach((kind, i) => setTimeout(() => {
-  binOf(kind);
-  if (i < KINDS.length - 1) return;
-  const wasVisible = rack.visible;
-  rack.visible = true;
-  renderer.compile(scene, camera);
-  rack.visible = wasVisible;
-}, 300 + i * 90));
-
 /* 보관함 입구에서 y만큼 위, z만큼 앞의 자리 */
 export const pointInBin = (kind, y, z) => binOf(kind).group.localToWorld(vec(0, y, z));
 export const BIN_TOP = HEIGHT;

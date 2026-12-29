@@ -1,12 +1,12 @@
-/* 책상 위의 색 견본. 왼쪽 위의 주사위 상자에서 주사위 색을, 오른쪽 아래의 천 묶음에서 굴리는 상자의 색을 고름 */
-import {deskShadow} from './desk.js';
+/* 책상 위의 색 견본. 굴리는 상자 왼쪽의 주사위 상자에서 주사위 색을, 그 아래의 천 묶음에서 굴리는 상자의 색을 고름 */
 import {createSampleDie} from './dice-mesh.js';
 import {brightened, layFelt} from './felt.js';
 import {chooseDiceColor, chooseFeltColor} from './look.js';
 import {DICE_COLORS, FELT_COLORS} from './palette.js';
+import {CLOTH_SURFACE, DESK_SURFACE, Shadow, deskShadow, receiveOn} from './shadow.js';
 import {sounds} from './sound.js';
 import {state} from './state.js';
-import {BOX, camera, canvas, matte, measurePulledBack, measureTable, pixelsToUnits, scene, toScreen, traceRoundRect, view} from './table.js';
+import {BOX, camera, canvas, matte, measurePulledBack, measureTable, pixelsToUnits, roominess, scene, toScreen, traceRoundRect, view} from './table.js';
 import {clamp, createCanvas, easeInOut, gradient, lerp, smoothstep} from './util.js';
 
 const DESK = BOX.bottom;
@@ -74,34 +74,39 @@ const createCase = () => {
 
 /* ---------- 천 묶음: 가장자리를 톱니로 자른 천의 모서리를 고리에 꿴 것. 누르면 들어 올려 펼침 ----------
    원점은 천들이 모여 있는 고리 위의 한 점. 천의 구멍은 고리를 따라서만 움직이고, 앞뒤는 깊이로 가려짐 */
-const CLOTH = {width: 2.6, height: 4.5, padding: 0.24, hole: 0.46, holeRadius: 0.17, gap: 0.016}; // hole: 구멍에서 두 가장자리까지
+const CLOTH = {width: 2.6, height: 4.5, padding: 0.24, hole: 0.46, holeRadius: 0.17, thickness: 0.026, gap: 0.036, tooth: 0.09}; // hole: 구멍에서 두 가장자리까지
 const RING = {radius: 0.64, wire: 0.055}; // 지름이 구멍에서 천의 모서리까지보다 길어야 고리가 천을 뚫지 않음
-const LYING = {lean: 27, heading: -38}, HANGING = {lean: 58, heading: 0}; // lean: 고리가 선 각도, heading: 고리가 늘어진 방향
+const LYING = {lean: 24, heading: -38}, HANGING = {lean: 58, heading: 0}; // lean: 고리가 선 각도, heading: 고리가 늘어진 방향
 const SPREAD_TIME = 560;
 const TURN_TIME = 520, TURN_STAGGER = 95; // 천 한 장이 고리를 한 바퀴 도는 시간과, 다음 장이 따라 도는 간격
-const HELD = {distance: 13, pixels: 35, right: 112, bottom: 216}; // 들었을 때: 길이 1이 35px. 구멍은 화면 가장자리에서 이만큼 안쪽
+const HELD = {distance: 13, pixels: 35, left: 112, bottom: 400}; // 들었을 때: 길이 1이 35px. 구멍은 화면 가장자리에서 이만큼 안쪽
 const FAN = [84, 64, 45, 27, 9, -9], STACK = [4, -3, 2.5, -2, 3, 0]; // 맨 아래 장부터의 각도
 const PART = {above: -9, below: 3, time: 75}; // 고른 천이 잘 보이도록 그 위와 아래의 천을 벌리는 각도, 벌어지는 빠르기(ms)
+const RING_LIFT = RING.radius * Math.sin(LYING.lean * Math.PI / 180) + RING.wire; // 고리의 아랫부분이 천 밑에 깔려, 구멍 쪽이 이만큼 들림
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-const paintCloth = color => {
-  const scale = 100, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale, tooth = 9;
+/* 톱니로 자른 윤곽. 왼쪽 위에서 시작하고 y는 아래로 */
+const clothOutline = () => {
+  const {width, height, tooth} = CLOTH, corners = [[0, 0], [width, 0], [width, height], [0, height]];
+  return corners.flatMap(([x, y], i) => {
+    const [nextX, nextY] = corners[(i + 1) % 4], length = Math.hypot(nextX - x, nextY - y), dx = (nextX - x) / length, dy = (nextY - y) / length;
+    const count = Math.round(length / (2 * tooth)), step = length / count;
+    return Array.from({length: count}, (_, k) => [
+      [x + dx * (k ? k * step : tooth) - dy * tooth, y + dy * (k ? k * step : tooth) + dx * tooth], // 모서리에는 뾰족한 톱니가 남지 않게 함
+      [x + dx * (k + 0.5) * step, y + dy * (k + 0.5) * step],
+    ]).flat();
+  });
+};
+const paintCloth = (color, outline) => {
+  const scale = 100, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale;
   const [image, c] = createCanvas(width + 2 * pad, height + 2 * pad, 1);
-  const corners = [[0, 0], [width, 0], [width, height], [0, height]];
   c.fillStyle = color; // 가장자리를 부드럽게 줄일 때 섞이는 색
   c.globalAlpha = 0.004;
   c.fillRect(0, 0, image.width, image.height);
   c.globalAlpha = 1;
   c.translate(pad, pad);
   c.beginPath();
-  corners.forEach(([x, y], i) => {
-    const [nextX, nextY] = corners[(i + 1) % 4], length = Math.hypot(nextX - x, nextY - y), dx = (nextX - x) / length, dy = (nextY - y) / length;
-    const count = Math.round(length / (2 * tooth)), step = length / count;
-    for (let k = 0; k < count; k++) {
-      c.lineTo(x + dx * k * step, y + dy * k * step);
-      c.lineTo(x + dx * (k + 0.5) * step - dy * tooth, y + dy * (k + 0.5) * step + dx * tooth);
-    }
-  });
+  for (const [x, y] of outline) c.lineTo(x * scale, y * scale);
   c.closePath();
   c.fill();
   c.save();
@@ -110,32 +115,22 @@ const paintCloth = color => {
   c.fillStyle = gradient(c, [0, height, width, 0], [[0, 'rgba(0,0,0,.05)'], [1, 'rgba(255,255,255,.05)']]);
   c.fillRect(0, 0, width, height);
   c.restore();
-  /* 쇠 테를 두른 구멍 */
-  const x = CLOTH.hole * scale, y = height - x, inner = CLOTH.holeRadius * scale, outer = inner * 1.75;
-  const disc = radius => {
-    c.beginPath();
-    c.arc(x, y, radius, 0, 2 * Math.PI);
-    c.fill();
-  };
-  c.save();
-  Object.assign(c, {shadowColor: 'rgba(0,0,0,.55)', shadowBlur: 5, shadowOffsetX: 1, shadowOffsetY: 2});
-  c.fillStyle = gradient(c, [x - outer, y - outer, x + outer, y + outer], [[0.1, '#f7f8f9'], [0.45, '#b4b9bd'], [0.9, '#767c81']]);
-  disc(outer);
-  c.restore();
-  c.fillStyle = gradient(c, [x - inner, y - inner, x + inner, y + inner], [[0, '#6e7479'], [0.6, '#c3c8cb'], [1, '#f2f4f5']]);
-  disc(inner * 1.22);
+  /* 쇠 테에 눌려 어두워진 둘레와 구멍 */
+  const x = CLOTH.hole * scale, y = height - x, radius = CLOTH.holeRadius * scale;
+  const shade = c.createRadialGradient(x, y, radius * 1.6, x, y, radius * 2.15);
+  shade.addColorStop(0, 'rgba(0,0,0,.38)');
+  shade.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = shade;
+  c.beginPath();
+  c.arc(x, y, radius * 2.15, 0, 2 * Math.PI);
+  c.fill();
   c.globalCompositeOperation = 'destination-out';
-  disc(inner);
+  c.beginPath();
+  c.arc(x, y, radius * 1.1, 0, 2 * Math.PI);
+  c.fill();
   const map = new THREE.CanvasTexture(image);
   map.anisotropy = 8;
   return map;
-};
-const paintClothShadow = () => {
-  const scale = 40, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale, away = 1000;
-  const [image, c] = createCanvas(width + 2 * pad, height + 2 * pad, 1);
-  Object.assign(c, {shadowColor: 'rgba(20,8,3,.75)', shadowBlur: 9, shadowOffsetX: away});
-  c.fillRect(pad - away, pad, width, height);
-  return new THREE.CanvasTexture(image);
 };
 /* 둥근 쇠에 비치는 밝기 */
 const paintMetal = () => {
@@ -144,22 +139,52 @@ const paintMetal = () => {
   c.fillRect(0, 0, 128, 128);
   return new THREE.MeshMatcapMaterial({matcap: new THREE.CanvasTexture(image)});
 };
-/* 원점이 구멍 */
-const createClothPlane = (columns, rows) => {
-  const {width, height, padding, hole} = CLOTH;
-  return new THREE.PlaneGeometry(width + 2 * padding, height + 2 * padding, columns, rows).translate(width / 2 - hole, height / 2 - hole, 0);
-};
-/* 반듯하지 않게 살짝 물결침 */
-const createClothShape = i => {
-  const geometry = createClothPlane(16, 24), {position} = geometry.attributes;
-  for (let k = 0; k < position.count; k++) {
-    const x = position.getX(k), y = position.getY(k), far = Math.max(0, y) / CLOTH.height;
-    position.setXY(k, x + Math.sin(far * 4 + i * 1.7) * 0.1 * far, y + Math.sin(x * 1.6 + i * 2.1) * 0.09 * far);
+/* 두께가 있는 천 한 장. 원점은 구멍이고, 반듯하지 않게 살짝 물결침.
+   윗면과 아랫면은 무늬의 투명한 부분이 윤곽을 자르고, 옆면은 윤곽을 따라 세움 */
+const createClothShape = (outline, i) => {
+  const {width, height, padding, hole, thickness} = CLOTH, columns = 8, rows = 16, fullWidth = width + 2 * padding, fullHeight = height + 2 * padding;
+  const positions = [], uvs = [], colors = [], index = [];
+  const add = (x, y, z, u, v, light) => { // x와 y는 왼쪽 위에서 잰 거리
+    const fromX = x - hole, fromY = height - y - hole, far = Math.max(0, fromY) / height;
+    positions.push(fromX + Math.sin(far * 4 + i * 1.7) * 0.1 * far, fromY + Math.sin(fromX * 1.6 + i * 2.1) * 0.09 * far, z);
+    uvs.push((u + padding) / fullWidth, 1 - (v + padding) / fullHeight);
+    colors.push(light, light, light);
+  };
+  for (const side of [1, -1]) {
+    const first = positions.length / 3;
+    for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
+      const x = column / columns * fullWidth - padding, y = row / rows * fullHeight - padding;
+      add(x, y, side * thickness / 2, x, y, 1);
+      if (!row || !column) continue;
+      const d = first + row * (columns + 1) + column, c = d - 1, b = d - columns - 1, a = b - 1;
+      index.push(...side > 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c]);
+    }
   }
+  const first = positions.length / 3, count = outline.length;
+  outline.forEach(([x, y], k) => {
+    const u = lerp(x, width / 2, 0.035), v = lerp(y, height / 2, 0.02); // 색은 바로 안쪽에서 가져옴
+    add(x, y, thickness / 2, u, v, 0.9);
+    add(x, y, -thickness / 2, u, v, 0.6);
+    const a = first + 2 * k, b = first + 2 * ((k + 1) % count);
+    index.push(a, a + 1, b, b, a + 1, b + 1);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.userData.flat = Float32Array.from(positions.filter((_, k) => k % 3 === 2));
   return geometry;
 };
-const createRing = () => {
-  const ring = new THREE.Group(), metal = paintMetal(), {radius, wire} = RING;
+/* 구멍에 끼워 앞뒤로 눌러 편 쇠 테 */
+const createGrommetShape = () => {
+  const inner = CLOTH.holeRadius, half = CLOTH.thickness / 2;
+  const front = [[inner * 1.8, half - 0.004], [inner * 1.74, half + 0.008], [inner * 1.5, half + 0.016], [inner * 1.22, half + 0.013], [inner * 1.05, half + 0.002], [inner, half - 0.012]];
+  const profile = [...front, ...front.map(([r, z]) => [r, -z]).reverse()];
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 40).rotateX(Math.PI / 2);
+};
+const createRing = metal => {
+  const ring = new THREE.Group(), {radius, wire} = RING;
   put(ring, new THREE.TorusGeometry(radius, wire, 14, 72), metal, [0, 0, 0]);
   for (const [angle, length] of [[-0.62, 0.17], [2.52, 0.1]]) { // 여닫는 경첩과 이음매
     const joint = put(ring, new THREE.CylinderGeometry(wire * 1.45, wire * 1.45, length, 16), metal, [Math.cos(angle) * radius, Math.sin(angle) * radius, 0]);
@@ -168,18 +193,40 @@ const createRing = () => {
   return ring;
 };
 const createCloths = () => {
-  const group = new THREE.Group(), ring = createRing(), shadowPlane = createClothPlane(1, 1), shadowMap = paintClothShadow();
+  const metal = paintMetal(), group = new THREE.Group(), ring = createRing(metal), outline = clothOutline(), grommetShape = createGrommetShape();
+  const grommetMetal = metal.clone();
+  Object.assign(grommetMetal, {side: THREE.DoubleSide, color: new THREE.Color('#bfc4c8')});
   const cloths = FELT_COLORS.map(({id, floor}, i) => {
-    const material = new THREE.MeshBasicMaterial({map: paintCloth(`#${brightened(floor).getHexString()}`), side: THREE.DoubleSide, transparent: true, alphaTest: 0.25});
-    const mesh = put(group, createClothShape(i), material, [0, 0, 0]);
-    const shade = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false});
-    return {id, mesh, shadow: put(mesh, shadowPlane, shade, [0.05, -0.08, -CLOTH.gap / 2]), bent: 0, parted: 0};
+    const map = paintCloth(`#${brightened(floor).getHexString()}`, outline);
+    const material = receiveOn(new THREE.MeshBasicMaterial({map, vertexColors: true, side: THREE.DoubleSide, transparent: true, alphaTest: 0.25}), CLOTH_SURFACE);
+    const mesh = put(group, createClothShape(outline, i), material, [0, 0, 0]);
+    put(mesh, grommetShape, grommetMetal, [0, 0, 0]);
+    /* 바로 밑의 천에 지는 그림자. 천 밖으로는 나가지 않음 */
+    const shade = new THREE.MeshBasicMaterial({map, color: '#000', transparent: true, alphaTest: 0.1, depthWrite: false, side: THREE.DoubleSide,
+      stencilWrite: true, stencilRef: CLOTH_SURFACE, stencilFuncMask: CLOTH_SURFACE, stencilFunc: THREE.EqualStencilFunc});
+    return {id, mesh, shadow: put(mesh, mesh.geometry, shade, [0, 0, 0]), bent: 0, parted: 0};
   });
+  /* 고리에서 천 위로 지나가는 부분 */
+  const over = new THREE.Mesh(new THREE.TorusGeometry(RING.radius, RING.wire, 8, 36, 2.65).rotateZ(-1.4));
+  over.visible = false;
+  ring.add(over);
+  const cast = {
+    cloths: new Shadow(DESK_SURFACE, cloths.map(({mesh}) => mesh), {map: cloths[0].mesh.material.map, color: '#000'}),
+    ring: new Shadow(DESK_SURFACE, ring.children.filter(part => part !== over)),
+    onCloth: new Shadow(CLOTH_SURFACE, [over], {}, 75),
+  };
   group.add(ring);
   /* order: 맨 아래부터 쌓인 차례. next: 바꾸려는 차례. turned: 바꾸기 시작한 뒤의 시간(ms) */
-  return {group, ring, cloths, progress: 0, order: orderFrom(state.feltColor), next: null, turned: 0,
-    rest: new THREE.Vector3(), restTurn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.06)),
+  return {group, ring, cloths, cast, progress: 0, order: orderFrom(state.feltColor), next: null, turned: 0,
+    rest: new THREE.Vector3(), restTurn: lyingTurn(),
     held: new THREE.Vector3(), heldTurn: new THREE.Quaternion(), heldScale: 1};
+};
+/* 구멍이 오른쪽 위에 오고, 구멍 반대쪽의 끝이 탁자에 닿을 만큼 기욺 */
+const lyingTurn = () => {
+  const {width, height, hole, gap, thickness} = CLOTH, turn = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.PI + 0.05);
+  const far = new THREE.Vector3(width - hole, height - hole, 0), length = far.length(), drop = RING_LIFT - (gap * (FELT_COLORS.length - 1) + thickness) / 2;
+  const axis = Z_AXIS.clone().cross(far.applyQuaternion(turn)).normalize();
+  return new THREE.Quaternion().setFromAxisAngle(axis, Math.asin(drop / length)).multiply(turn);
 };
 /* 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴 */
 const orderFrom = id => {
@@ -198,12 +245,12 @@ const turnDuration = cloths => TURN_TIME + (turnCount(cloths) - 1) * TURN_STAGGE
 const bend = (cloth, amount) => {
   if (cloth.bent === amount) return;
   cloth.bent = amount;
-  const {position} = cloth.mesh.geometry.attributes;
-  for (let k = 0; k < position.count; k++) position.setZ(k, -amount * (Math.max(0, position.getY(k)) / CLOTH.height) ** 2);
+  const {attributes: {position}, userData: {flat}} = cloth.mesh.geometry;
+  for (let k = 0; k < position.count; k++) position.setZ(k, flat[k] - amount * (Math.max(0, position.getY(k)) / CLOTH.height) ** 2);
   position.needsUpdate = true;
 };
 const placeCloths = () => {
-  const {group, ring, cloths, progress, order, next, turned, rest, restTurn, held, heldTurn, heldScale} = parts.cloths;
+  const {group, ring, cloths, cast, progress, order, next, turned, rest, restTurn, held, heldTurn, heldScale} = parts.cloths;
   const t = easeInOut(progress), count = turnCount(parts.cloths), last = cloths.length - 1;
   group.position.copy(rest).lerp(held, t);
   group.quaternion.copy(restTurn).slerp(heldTurn, t);
@@ -217,6 +264,8 @@ const placeCloths = () => {
   ring.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, along.clone().cross(up)));
   ring.position.copy(up).multiplyScalar(-RING.radius);
 
+  const slide = (1 - t) * 0.5 / Math.tan(lean); // 고리가 비스듬히 지나가므로 쌓인 천도 조금씩 밀림
+  const forward = new THREE.Vector3(1, 0, 0).applyAxisAngle(Z_AXIS, heading), fall = new THREE.Vector3(), turnBack = new THREE.Quaternion();
   const spin = new THREE.Quaternion(), settled = next ? easeInOut(turned / turnDuration(parts.cloths)) : 0;
   cloths.forEach((cloth, i) => {
     const {mesh, shadow, parted} = cloth, from = order.indexOf(i), to = (next || order).indexOf(i), isTurning = from > last - count;
@@ -226,14 +275,28 @@ const placeCloths = () => {
     spin.setFromAxisAngle(axis, around);
     mesh.quaternion.setFromAxisAngle(Z_AXIS, degrees(angle)).premultiply(spin);
     mesh.position.copy(up).multiplyScalar(RING.radius).applyQuaternion(spin).addScaledVector(up, -RING.radius)
-      .addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(spin), slot * CLOTH.gap - middle);
+      .addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(spin), slot * CLOTH.gap - middle)
+      .addScaledVector(forward, (slot * CLOTH.gap - middle) * slide * (1 - Math.sin(Math.PI * part)));
     mesh.renderOrder = !isTurning ? 60 + from * 2 : part < 0.5 ? 80 + from * 2 : 40 + to * 2; // 그리는 차례는 밑에 있는 것부터
     shadow.renderOrder = mesh.renderOrder - 1;
     const facing = Math.abs(Math.cos(around));
-    shadow.material.opacity = facing ** 6;
+    fall.set(0.05, -0.067, 0).applyQuaternion(turnBack.copy(group.quaternion).multiply(mesh.quaternion).invert());
+    shadow.position.set(fall.x, fall.y, -CLOTH.gap * 0.55);
+    shadow.material.opacity = 0.42 * facing ** 6;
     mesh.material.color.setScalar(0.72 + 0.28 * facing);
     bend(cloth, 1.1 * Math.sin(Math.PI * part) ** 2);
   });
+  /* 그림자: 탁자에 지는 것은 들어 올리면 옅어지고, 고리의 것은 맨 위 천에도 짐 */
+  group.updateMatrixWorld(true);
+  const deskPoint = new THREE.Vector3(0, 0, DESK + 0.006), away = 1 - smoothstep(progress * 5);
+  for (const shadow of [cast.cloths, cast.ring]) {
+    shadow.visible = away > 0;
+    shadow.material.opacity = 0.5 * away;
+    shadow.lay(deskPoint, Z_AXIS);
+  }
+  const normal = Z_AXIS.clone().applyQuaternion(group.quaternion);
+  cast.onCloth.lay(group.localToWorld(new THREE.Vector3(0, 0, middle + CLOTH.thickness / 2 + 0.006)), normal);
+  cast.onCloth.visible = !next;
 };
 /* 아직 움직이는 중이면 true */
 const moveCloths = elapsed => {
@@ -266,12 +329,12 @@ const moveCloths = elapsed => {
 export const fitSamples = () => {
   if (!parts.ready) return;
   const {width, height} = measureTable(), x = width / 2 + BOX.rim / 2, y = height / 2;
-  const room = clamp((width / height - 0.6) / 1.2, 0, 1); // 넓은 화면에서는 더 떼어 놓음
+  const room = roominess();
   const gap = lerp(1.6, 3, room);
   parts.case.group.position.set(-x - gap - CASE.width / 2, y - lerp(2.5, 3.7, room), DESK);
   parts.case.group.updateMatrixWorld(true);
   const {rest, held, heldTurn} = parts.cloths;
-  rest.set(x + gap + CLOTH.hole, -y + 1.97, DESK);
+  rest.set(-x - lerp(1.1, 3, room) - CLOTH.hole, parts.case.group.position.y - 4.75, DESK + RING_LIFT);
   measurePulledBack(() => {
     const {clientWidth, clientHeight} = canvas, unit = pixelsToUnits(HELD.distance);
     /* 주사위가 모두 화면에 들어올 만큼만 옮김 */
@@ -279,9 +342,9 @@ export const fitSamples = () => {
     const left = Math.min(...far.map(point => toScreen(point, clientWidth, clientHeight).x));
     parts.pan = Math.max(0, 8 - left) * pixelsToUnits(camera.position.distanceTo(parts.case.group.position));
     const ring = toScreen(rest, clientWidth, clientHeight);
-    const right = Math.min(clientWidth - HELD.right, ring.x) - clientWidth / 2, down = Math.min(clientHeight - HELD.bottom, ring.y) - clientHeight / 2;
+    const right = Math.max(HELD.left, ring.x) - clientWidth / 2, down = Math.min(clientHeight - HELD.bottom, ring.y) - clientHeight / 2;
     held.set(right * unit, -down * unit, -HELD.distance).applyMatrix4(camera.matrixWorld);
-    heldTurn.copy(camera.quaternion);
+    heldTurn.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.PI)); // 고리에서 아래로 늘어뜨림
     parts.cloths.heldScale = HELD.pixels * unit;
   });
   placeCloths();
@@ -289,7 +352,7 @@ export const fitSamples = () => {
 export const buildSamples = () => {
   if (parts.ready) return;
   Object.assign(parts, {ready: true, group: new THREE.Group(), case: createCase(), cloths: createCloths(), pan: 0});
-  parts.group.add(parts.case.group, parts.cloths.group);
+  parts.group.add(parts.case.group, parts.cloths.group, ...Object.values(parts.cloths.cast));
   parts.group.visible = false;
   scene.add(parts.group);
   fitSamples();
