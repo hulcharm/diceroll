@@ -5,14 +5,14 @@ import {SUN} from './shadow.js';
 import {clamp, prefersReducedMotion} from './util.js';
 
 const RADIAN = Math.PI / 180;
-const SMOOTHING = 90, EASING = 70; // 중력의 떨림을 거르는 시간과, 화면이 따라가는 시간(ms)
+const SMOOTHING = 60, EASING = 50; // 중력의 떨림을 거르는 시간과, 화면이 따라가는 시간(ms)
 const SHAKING = 2.2, CALM_DOWN = 220; // 이보다 세게 움직이는 동안(m/s²)과 그 직후(ms)에는 기울기를 믿지 않음
 const NOTICEABLE = 0.25 * RADIAN; // 이보다 적게 기울면 화면을 다시 그리지 않음
 const LOWEST_LIGHT = 48 * RADIAN; // 광원이 이보다 눕지 않게 해, 그림자가 지나치게 길어지는 것을 막음
 const POSTURE = {limit: 35 * RADIAN, patience: 1200, time: 900}; // 이보다 크게 기운 채로 있으면 자세를 바꾼 것으로 보고 천천히 맞춤
-/* 메뉴에서 고개를 돌리는 각도의 한계(most)와, 기울인 각도에 대한 비율(gain). 손의 떨림은 더 오래 걸러(smoothing) 여유(slack)만큼은 무시하고,
+/* 메뉴에서 고개를 옆으로(aside), 위아래로(upright) 돌리는 각도의 한계와, 기울인 각도에 대한 비율(gain). 손의 떨림은 한 번 더 걸러(smoothing) 여유(slack)만큼은 무시하고,
    still보다 적게 움직인 채로 patience(ms)가 지나면 그 자세를 가운데로 삼음 */
-const SWAY = {most: 5 * RADIAN, gain: 0.32, smoothing: 260, slack: 1.5 * RADIAN, still: 4 * RADIAN, patience: 3000, time: 900, step: 0.04 * RADIAN};
+const SWAY = {aside: 5 * RADIAN, upright: 2.5 * RADIAN, gain: 0.36, smoothing: 60, slack: 1.2 * RADIAN, still: 4 * RADIAN, patience: 3000, time: 900, step: 0.04 * RADIAN};
 
 export const sunlight = SUN.clone(); // 지금 햇빛이 오는 쪽. 굴리는 상자에만 쓰고, 책상의 그림자는 늘 SUN을 따름
 export const roomTurn = new THREE.Matrix3(); // 처음 자세에서 본 방을 지금 화면에 맞추는 회전
@@ -46,8 +46,8 @@ const swayTarget = () => {
   /* 오른쪽을 들어 올리면 화면은 오른쪽을, 위쪽을 들어 올리면 위쪽을 향함 */
   const facing = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(look.posture, look.steady));
   const angle = Math.acos(clamp(facing.z, -1, 1)), across = Math.hypot(facing.x, facing.y) || 1;
-  const turned = SWAY.most * Math.tanh(angle * SWAY.gain / SWAY.most);
-  return {x: facing.x / across * turned, y: facing.y / across * turned};
+  const limited = (part, most) => most * Math.tanh(part / across * angle * SWAY.gain / most);
+  return {x: limited(facing.x, SWAY.aside), y: limited(facing.y, SWAY.upright)};
 };
 
 /* gravity는 중력의 반대쪽 가속도, shaking은 중력을 뺀 가속도의 크기(m/s²) */
