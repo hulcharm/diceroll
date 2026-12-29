@@ -7,7 +7,7 @@ import {$, clamp, easeInOut, lerp} from './util.js';
 const PIXELS_PER_MM = 6.02; // 아이폰의 460ppi, 3배 화면
 const PIXELS_PER_UNIT = 8 * PIXELS_PER_MM; // 길이 1(실물 25 mm)을 화면에서 8 mm로 보임
 const FIELD_OF_VIEW = 30, HALF_VIEW = Math.tan(FIELD_OF_VIEW / 2 * Math.PI / 180);
-const TILT = 17 * Math.PI / 180, TURNS = {narrow: 17 * Math.PI / 180, wide: 11 * Math.PI / 180}; // 물러났을 때 기울고 도는 각도. 좁은 화면에서는 더 돌려 상자 양옆에 자리를 냄
+const TILT = 17 * Math.PI / 180, TURN = 11 * Math.PI / 180; // 물러났을 때 기울고 도는 각도
 const RACK_DISTANCE = 14, RACK_WIDTH = 4.02;
 const MENU_HEIGHT = 91; // 보관함 가운데에서 화면 아래까지(px)
 export const BOX = {rim: 0.95, corner: 0.55, bottom: -0.35, top: 1.7};
@@ -80,13 +80,13 @@ const replaceGeometry = (mesh, geometry) => {
 /* ---------- 카메라 ---------- */
 /* progress: 물러난 정도(0..1). open을 향해 움직임. pan: 화면을 왼쪽으로 옮긴 거리 */
 export const view = {open: false, progress: 0, pan: 0};
-export const turnOf = () => pulledBack.turn * easeInOut(view.progress);
+export const turnOf = () => TURN * easeInOut(view.progress);
 const tableSize = {width: 1, height: 1};
 let closeDistance = 1, rackY = 0, shownProgress = -1, shownPan = 0;
-const pulledBack = {distance: 1, x: 0, y: 0, turn: 0};
+const pulledBack = {distance: 1, x: 0, y: 0};
 
 const placeCamera = t => {
-  const tilt = TILT * t, turn = pulledBack.turn * t, distance = lerp(closeDistance, pulledBack.distance, t);
+  const tilt = TILT * t, turn = TURN * t, distance = lerp(closeDistance, pulledBack.distance, t);
   const x = pulledBack.x * t, y = pulledBack.y * t, aside = Math.sin(tilt) * distance;
   camera.position.set(x + Math.sin(turn) * aside, y - Math.cos(turn) * aside, Math.cos(tilt) * distance);
   camera.up.set(-Math.sin(turn), Math.cos(turn), 0);
@@ -181,8 +181,7 @@ export const roominess = () => clamp((tableSize.width / tableSize.height - 0.6) 
 const fitPulledBack = (width, height, area) => {
   const x = tableSize.width / 2, y = tableSize.height / 2, rim = BOX.rim / 2;
   const corners = [-x, x].flatMap(x => [-y, y].flatMap(y => [0, BOX.top].map(z => vec(x, y, z))));
-  const turn = lerp(TURNS.narrow, TURNS.wide, Math.min(1, 2 * roominess()));
-  Object.assign(pulledBack, {distance: closeDistance * 1.5, x: 0, y: 0, turn});
+  Object.assign(pulledBack, {distance: closeDistance * 1.5, x: 0, y: 0});
   for (let i = 0; i < 24; i++) {
     placeCamera(1);
     const seen = corners.map(corner => toScreen(corner, width, height)), xs = seen.map(p => p.x), ys = seen.map(p => p.y);
@@ -190,8 +189,8 @@ const fitPulledBack = (width, height, area) => {
     const unitsPerPixel = 2 * pulledBack.distance * HALF_VIEW / height;
     const upperLeft = toScreen(vec(-x - rim, y + rim, BOX.top), width, height).x, lowerRight = toScreen(vec(x + rim, -y - rim, BOX.top), width, height).x;
     const aside = (upperLeft + lowerRight - width) / 2, dx = aside * unitsPerPixel, dy = (bottom - area.bottom) * unitsPerPixel;
-    pulledBack.x += Math.cos(turn) * dx + Math.sin(turn) * dy;
-    pulledBack.y += Math.sin(turn) * dx - Math.cos(turn) * dy;
+    pulledBack.x += Math.cos(TURN) * dx + Math.sin(TURN) * dy;
+    pulledBack.y += Math.sin(TURN) * dx - Math.cos(TURN) * dy;
     const reach = Math.max(middle - Math.min(...xs) + aside, Math.max(...xs) - aside - middle);
     pulledBack.distance *= Math.max(2 * reach / (area.right - area.left), (bottom - top) / Math.max(60, area.bottom - area.top));
   }
