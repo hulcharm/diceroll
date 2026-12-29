@@ -5,6 +5,7 @@ import {KINDS} from './dice-kinds.js';
 import {createDieMesh} from './dice-mesh.js';
 import {random, vec} from './geometry.js';
 import {addRecord, nextNumber} from './log-book.js';
+import {fitNotes, moveNotes, noteChanged} from './notes.js';
 import {DiceSim, STEP, TIME_SCALE} from './physics.js';
 import {countsFor, parseRules} from './rules.js';
 import {fitSamples, moveSamples} from './samples.js';
@@ -55,6 +56,7 @@ export const resizeTable = () => {
   fitTable();
   fitDesk();
   fitSamples();
+  fitNotes();
   const {width, height} = measureTable();
   sim.setBox(width, height);
   diceMoved = true;
@@ -74,7 +76,7 @@ const drawFrame = now => {
   if (rolling || settling || flights.length || hopped < 1) diceMoved = true;
   moveHop(elapsed);
   const stopped = (rolling || settling) && stepPhysics(elapsed);
-  const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed);
+  const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed), notesMoving = moveNotes(elapsed);
   updateView();
   const binsMoving = floatBins(elapsed);
   moveFlights(elapsed);
@@ -86,7 +88,7 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = hopped < 1 || rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
+  const busy = hopped < 1 || rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || notesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
 };
 /* 모든 주사위가 함께 떴다가 내려옴. 겉보기만 움직이고 결과에는 영향이 없음 */
@@ -145,6 +147,7 @@ const finishRoll = () => {
   const record = scoreDice(sim.dice.map(({kind, value}) => ({kind, value})), activeRules());
   showResult(record, nextNumber());
   addRecord(record);
+  noteChanged('log');
 };
 const settle = () => {
   rolling = false;

@@ -3,9 +3,10 @@ import {leaveBins} from './bins.js';
 import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
+import {takeNote} from './notes.js';
 import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
-import {closeSample, openedSample} from './samples.js';
+import {closeSample, isSampleOpen, openSample, openedSample} from './samples.js';
 import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
 import {unlockSound} from './sound.js';
 import {save, state} from './state.js';
@@ -13,11 +14,20 @@ import {view} from './table.js';
 import {$, app, isUp, setPressed} from './util.js';
 
 /* 노트는 한 번에 하나만 펼침. book은 'log', 'rules', null */
-const showBook = book => {
-  closeSample();
+let wanted = null;
+const raiseBook = book => {
   showLogBook(book === 'log');
   showRuleBook(book === 'rules');
   updateEditorMode();
+};
+/* 탁자 위의 노트를 가져온 다음, 펼친 노트가 아래에서 올라옴 */
+const showBook = book => {
+  closeSample();
+  if (book !== wanted) raiseBook(null);
+  wanted = book;
+  takeNote(book, () => raiseBook(book));
+  setPressed('log-button', book === 'log');
+  setPressed('rules-button', book === 'rules');
 };
 const setMenuOpen = open => {
   if (!sim) return;
@@ -41,17 +51,28 @@ $('menu-toggle').onclick = () => {
   unlockSound();
   setMenuOpen(!view.open);
 };
-app.addEventListener('putaway', () => showBook(null));
+app.addEventListener('putaway', () => {
+  showBook(null);
+  wake();
+});
 ruleBook.onUse = usage => { // 노트가 내려가 보관함이 보인 다음 주사위를 바꿈
   showBook(null);
   changeDiceFor(usage, 320);
 };
-const toggleBook = (id, book) => {
-  showBook(isUp(id) ? null : book);
-  wake(); // 열려 있던 색 견본이 닫힘
+export const toggleBook = book => {
+  showBook(wanted === book ? null : book);
+  wake();
 };
-$('log-button').onclick = () => toggleBook('log-book', 'log');
-$('rules-button').onclick = () => toggleBook('rule-book', 'rules');
+$('log-button').onclick = () => toggleBook('log');
+$('rules-button').onclick = () => toggleBook('rules');
+/* 주사위 상자와 천 견본을 함께 열고 닫음 */
+$('decorate-button').onclick = () => {
+  const isOpen = isSampleOpen('case') && isSampleOpen('cloths');
+  if (wanted) showBook(null);
+  if (isOpen) closeSample();
+  else openSample('both');
+  wake();
+};
 $('sound-button').onclick = () => {
   state.sound = !state.sound;
   setPressed('sound-button', state.sound);

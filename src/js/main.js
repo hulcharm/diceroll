@@ -5,6 +5,7 @@ import {buildBins} from './bins.js';
 import {resizeTable, startGame} from './game.js';
 import {applyLook} from './look.js';
 import {startMotion} from './motion.js';
+import {buildNotes} from './notes.js';
 import {loadPhysics} from './physics.js';
 import {buildSamples} from './samples.js';
 import {showAlert} from './status.js';
@@ -26,6 +27,7 @@ try {
   /* 메뉴를 처음 열 때 멈칫하지 않도록, '불러오는 중'이 보이는 동안 다 만들어 둠 */
   buildBins();
   buildSamples();
+  buildNotes();
   warmUp();
   new ResizeObserver(resizeTable).observe(canvas);
 } catch (error) {

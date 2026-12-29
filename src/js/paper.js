@@ -1,4 +1,5 @@
 /* 노트의 종이: 스프링, 휘는 종이, 찢기는 종이를 캔버스에 그림 */
+import {COIL_REACH, paintCoil} from './wire.js';
 import {clamp, createCanvas, freeCanvas, gradient, pixelRatio, sizeCanvas} from './util.js';
 
 export const PAPER_TOP = 8; // 노트 상자의 위쪽에서 종이가 시작하는 곳까지
@@ -56,59 +57,125 @@ export class Overlay {
   }
 }
 
-/* ---------- 스프링 ----------
-   옆에서 보면, 종이의 구멍을 지나 앞으로 나왔다가 위로 넘어 뒤로 가는 둥근 고리 */
-const RING_COUNT = 15, HOLE_Y = 12.5, RING_Y = -1.25, RING_RADIUS = 13.75;
-const ringXs = width => Array.from({length: RING_COUNT}, (_, i) => 16 + (width - 32) * i / (RING_COUNT - 1));
-/* 그 높이에서 고리의 앞면이 튀어나온 정도 */
-const ringDepth = y => Math.abs(y - RING_Y) < RING_RADIUS ? Math.sqrt(RING_RADIUS ** 2 - (y - RING_Y) ** 2) : 0;
+/* ---------- 구멍과 철사 ----------
+   철사 고리의 가운데는 맨 위 장보다 WIRE.depth만큼 뒤에 있음. 옆에서 보면 구멍에서 앞으로 나와 위로 넘어 뒤로 감 */
+export const HOLE_Y = 12.5;
+const RING_COUNT = 15, HOLE = {width: 5.6, height: 4.8}, WIRE = {radius: 22.5, thickness: 1.7, apart: 3.25, depth: 16.5};
+const REST_ANGLE = Math.asin(WIRE.depth / WIRE.radius), RING_Y = HOLE_Y - WIRE.radius * Math.cos(REST_ANGLE);
+export const ringXs = width => Array.from({length: RING_COUNT}, (_, i) => 16 + (width - 32) * i / (RING_COUNT - 1));
+/* 그 높이에서 고리의 앞면이 종이보다 튀어나온 정도 */
+const ringDepth = y => Math.abs(y - RING_Y) < WIRE.radius ? Math.sqrt(WIRE.radius ** 2 - (y - RING_Y) ** 2) - WIRE.depth : 0;
 
+export const punch = (c, xs, dx = 0, dy = 0) => {
+  c.beginPath();
+  for (const x of xs) {
+    c.moveTo(x + dx + HOLE.width, HOLE_Y + dy);
+    c.ellipse(x + dx, HOLE_Y + dy, HOLE.width, HOLE.height, 0, 0, 2 * Math.PI);
+  }
+};
+/* 종이를 뚫은 자리의 눌린 테두리 */
+export const rimHoles = (c, xs) => {
+  c.lineWidth = 1.6;
+  c.strokeStyle = 'rgba(60,45,25,.35)';
+  punch(c, xs, -0.5, -0.5);
+  c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)';
+  punch(c, xs, 0.7, 0.8);
+  c.stroke();
+};
+/* 구멍 속에 밑에 쌓인 종이의 단면이 보임 */
 const drawHoles = (c, width) => {
-  c.fillStyle = '#3b332b';
-  for (const x of ringXs(width)) {
-    c.beginPath();
-    c.ellipse(x, HOLE_Y, 6, 4.5, 0, 0, 7);
-    c.fill();
-  }
+  const xs = ringXs(width);
+  rimHoles(c, xs);
+  c.fillStyle = '#cfc6b1';
+  punch(c, xs);
+  c.fill();
+  c.save();
+  punch(c, xs);
+  c.clip();
+  c.fillStyle = '#2b2219';
+  punch(c, xs, 1.1, 0.9);
+  c.fill();
+  c.restore();
 };
-const drawRing = (c, x) => {
-  const top = RING_Y - RING_RADIUS, bottom = RING_Y + RING_RADIUS - 0.5;
-  const fillPill = (offset = 0) => {
-    c.beginPath();
-    c.arc(x + offset, top + 4 + offset, 4, Math.PI, 0);
-    c.arc(x + offset, bottom - 4 + offset, 4, 0, Math.PI);
-    c.closePath();
-    c.fill();
-  };
-  c.fillStyle = 'rgba(0,0,0,.13)';
-  fillPill(1.6);
-  fillPill(0.8);
-  c.fillStyle = gradient(c, [x - 4, 0, x + 4, 0], [[0, '#6d6f73'], [0.4, '#f2f3f5'], [0.65, '#a4a7ac'], [1, '#55575b']]);
-  fillPill();
-  // 뒤로 넘어가는 위쪽 끝과 구멍으로 들어가는 아래쪽 끝은 어두움
-  c.fillStyle = gradient(c, [0, top, 0, bottom], [[0, 'rgba(30,26,22,.5)'], [0.22, 'rgba(30,26,22,0)'], [0.72, 'rgba(30,26,22,0)'], [1, 'rgba(30,26,22,.6)']]);
-  fillPill();
-};
-const coil = {key: '', canvas: null}; // 한 번 그려 두고 옮겨 찍음
-const drawCoil = (c, width) => {
+const coil = {key: '', back: null, front: null}; // 한 번 그려 두고 옮겨 찍음
+export const prepareCoil = width => {
   const key = `${width}/${pixelRatio()}`;
-  if (coil.key !== key) {
-    const [canvas, own] = createCanvas(width, 32);
-    own.translate(0, 16);
-    ringXs(width).forEach(x => drawRing(own, x));
-    Object.assign(coil, {key, canvas});
-  }
-  c.drawImage(coil.canvas, 0, -16, width, 32);
+  if (coil.key !== key) Object.assign(coil, {key, ...paintCoil({width, eye: EYE, xs: ringXs(width), holeY: -HOLE_Y, ...WIRE})});
+};
+const drawCoilPart = (c, width, part) => {
+  prepareCoil(width);
+  c.drawImage(coil[part], 0, -COIL_REACH, width, 2 * COIL_REACH);
+};
+const drawCoil = (c, width) => {
+  drawCoilPart(c, width, 'back');
+  drawCoilPart(c, width, 'front');
 };
 export const drawRings = (canvas, width) => {
   const key = `${width}/${pixelRatio()}`;
   if (canvas.dataset.key === key) return;
   canvas.dataset.key = key;
-  Object.assign(canvas.style, {width: `${width}px`, height: '44px'});
-  const c = sizeCanvas(canvas, width, 44);
-  c.translate(0, 20);
+  Object.assign(canvas.style, {width: `${width}px`, height: `${2 * COIL_REACH}px`, top: `${PAPER_TOP - COIL_REACH}px`});
+  const c = sizeCanvas(canvas, width, 2 * COIL_REACH);
+  c.translate(0, COIL_REACH);
   drawHoles(c, width);
   drawCoil(c, width);
+};
+
+/* ---------- 밑에 쌓인 종이와 뒤판 ----------
+   조금씩 어긋나게 쌓인 낱장의 아래쪽 단면과, 그보다 조금 큰 두꺼운 판 */
+export const BOARDS = {log: ['#a58e6d', '#8a7353'], rules: ['#7489a0', '#586d85']}; // 뒤판의 윗면과 옆면
+const STACK = {sheets: 8, step: 0.8, side: 3, thickness: 4};
+export const drawStack = (canvas, {width, height}, [face, edge]) => {
+  const key = `${width}/${height}/${pixelRatio()}`;
+  if (canvas.dataset.key === key) return;
+  canvas.dataset.key = key;
+  const {sheets, step, side, thickness} = STACK, down = sheets * step, fullHeight = Math.round(height + down + thickness + 1.5);
+  Object.assign(canvas.style, {left: `${-side}px`, top: `${PAPER_TOP}px`, width: `${width + 2 * side}px`, height: `${fullHeight}px`});
+  const c = sizeCanvas(canvas, width + 2 * side, fullHeight), random = seededRandom(7);
+  const slab = (x, y, wide, high, corner) => {
+    c.beginPath();
+    c.moveTo(x + 4, y);
+    c.arcTo(x + wide, y, x + wide, y + high, 4);
+    c.arcTo(x + wide, y + high, x, y + high, corner);
+    c.arcTo(x, y + high, x, y, corner);
+    c.arcTo(x, y, x + wide, y, 4);
+    c.closePath();
+  };
+  const bottom = fullHeight - thickness;
+  c.fillStyle = edge; // 판의 앞쪽 단면
+  slab(0, 0, width + 2 * side, bottom + thickness, 10);
+  c.fill();
+  c.fillStyle = 'rgba(0,0,0,.22)';
+  slab(0, 0, width + 2 * side, bottom + thickness, 10);
+  c.fill();
+  c.fillStyle = edge;
+  slab(0, 0, width + 2 * side, bottom + thickness - 1.2, 10);
+  c.fill();
+  c.fillStyle = face;
+  slab(0, 0, width + 2 * side, bottom, 10);
+  c.fill();
+  c.fillStyle = gradient(c, [0, bottom - 3, 0, bottom], [[0, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,255,.22)']]);
+  c.fill();
+  c.save();
+  Object.assign(c, {shadowColor: 'rgba(20,12,2,.55)', shadowBlur: 3 * pixelRatio(), shadowOffsetX: 0.8 * pixelRatio(), shadowOffsetY: pixelRatio()});
+  c.fillStyle = '#d8cfb9';
+  slab(side, 1, width, height + down - 1.4, 7);
+  c.fill();
+  c.restore();
+  for (let i = sheets; i > 0; i--) { // 장마다 단면은 어둡고 윗면은 밝음
+    const x = side + (random() - 0.5) * 1.3, y = i * step + (random() - 0.5) * 0.3;
+    c.fillStyle = i % 2 ? '#b9ae94' : '#cfc5ad';
+    slab(x, 0, width, height + y, 7);
+    c.fill();
+    c.fillStyle = '#f6f1e4';
+    slab(x + 0.2, 0, width - 0.4, height + y - 0.45, 7);
+    c.fill();
+  }
+};
+const seededRandom = seed => () => { // 다시 그려도 같은 모양
+  seed = seed * 16807 % 2147483647;
+  return seed / 2147483647;
 };
 
 /* ---------- 휘는 종이 ----------
@@ -207,19 +274,23 @@ const byDepth = (a, b) => a.depth - b.depth;
 export const drawTurningSheet = (c, sheet, {width, height}, angleAt) => {
   const holeAngle = angleAt(HOLE_Y / height), cos = Math.cos(holeAngle), sin = Math.sin(holeAngle);
   // 구멍은 종이가 당겨지는 쪽으로 고리를 따라 미끄러짐
-  const {strips, addStrip, end} = stripBuilder(0, RING_Y + RING_RADIUS * cos - HOLE_Y * cos, RING_RADIUS * sin - HOLE_Y * sin);
+  const along = REST_ANGLE + holeAngle * (1 - 2 * REST_ANGLE / Math.PI); // 반대쪽으로 다 넘어가면 고리의 위쪽에 걸림
+  const holeY = RING_Y + WIRE.radius * Math.cos(along), holeDepth = WIRE.radius * Math.sin(along) - WIRE.depth;
+  const {strips, addStrip, end} = stripBuilder(0, holeY - HOLE_Y * cos, holeDepth - HOLE_Y * sin);
   for (let i = 0; i < 8; i++) addStrip(HOLE_Y / 8, holeAngle);
   while (end() < height - 0.01) {
     const length = Math.min(height - end(), end() < 48 ? 1.5 : 4);
     addStrip(length, angleAt((end() + length / 2) / height));
   }
-  // 고리보다 뒤에 있는 부분, 스프링, 앞에 있는 부분 순서로 그림
-  const inFront = ({depth, start, end}) => depth > ringDepth((start + end) / 2) + 0.4;
+  // 고리보다 뒤에 있는 부분, 고리의 뒷부분, 고리 사이를 지나는 부분, 고리의 앞부분, 고리보다 앞에 있는 부분 순서로 그림
+  const inFront = ({depth, start, end}) => depth > ringDepth((start + end) / 2) + 2.5, isBehind = ({depth}) => depth < -WIRE.depth;
   const {d: scale, f: origin} = c.getTransform(), layout = {length: height, breadth: width, vertical: true, scale, origin};
   const draw = list => list.sort(byDepth).forEach(strip => drawStrip(c, sheet, strip, layout));
-  draw(strips.filter(strip => !inFront(strip)));
-  drawCoil(c, width);
-  draw(strips.filter(inFront));
+  draw(strips.filter(isBehind));
+  drawCoilPart(c, width, 'back');
+  draw(strips.filter(strip => !isBehind(strip) && !inFront(strip)));
+  drawCoilPart(c, width, 'front');
+  draw(strips.filter(strip => !isBehind(strip) && inFront(strip)));
 };
 
 /* 왼쪽 끝을 축으로 옆으로 넘어가는 책장. angleAt(0..1)은 제본된 쪽에서 바깥쪽까지, 그 자리의 기울기.

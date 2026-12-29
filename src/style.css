@@ -230,10 +230,10 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   z-index: 1;
   left: 7px;
   right: 7px;
-  bottom: calc(76px + var(--safe-bottom));
+  bottom: calc(82px + var(--safe-bottom));
   max-width: 520px;
-  height: min(492px, calc(100dvh - 154px));
-  height: calc(52px + round(down, min(440px, 100dvh - 206px), 44px)); /* 줄 높이 44px에 맞춤 */
+  height: min(492px, calc(100dvh - 160px));
+  height: calc(52px + round(down, min(440px, 100dvh - 212px), 44px)); /* 줄 높이 44px에 맞춤 */
   margin: auto;
   outline: none;
   transform: translateY(calc(100% + 90px + var(--safe-bottom)));
@@ -243,14 +243,8 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
 }
 .book.up { transform: none; visibility: visible; transition: transform .34s cubic-bezier(.15, .85, .3, 1); }
 .book > * { position: absolute; }
-.cover {
-  inset: 6px -3px -5px;
-  border-radius: 5px 5px 9px 9px;
-  background: linear-gradient(#a98a60, #8d6f49);
-  box-shadow: 0 9px 16px rgba(0, 0, 0, .5);
-}
-.pad, #log-page, .grid { inset: 8px 0 0; border-radius: 4px 4px 7px 7px; }
-.pad { background: #efeadc; box-shadow: 0 2px 0 #cfc8b6, 0 3px 0 #f4efe2, 0 4px 0 #c9c1ae; }
+.stack { border-radius: 4px 4px 10px 10px; box-shadow: 0 9px 16px rgba(0, 0, 0, .5); }
+#log-page, .grid { inset: 8px 0 0; border-radius: 4px 4px 7px 7px; }
 :is(#log-page, .grid)::after { /* 들린 종이가 드리우는 그늘 */
   content: "";
   position: absolute;
@@ -259,7 +253,7 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   opacity: var(--shade, 0);
   pointer-events: none;
 }
-.rings { z-index: 3; top: -12px; left: 0; pointer-events: none; }
+.rings { z-index: 3; left: 0; pointer-events: none; }
 .flying { z-index: 4; pointer-events: none; }
 
 #log-page { overflow: hidden; pointer-events: none; }

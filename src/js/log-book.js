@@ -1,7 +1,7 @@
 /* 기록 노트: 굴린 결과를 앞 장부터 차례로 적음. 최신 기록은 마지막 장의 맨 아래 */
 import {Flipbook} from './flipbook.js';
 import {
-  clipToPaper, drawFlyingSheets, drawRings, FlyingSheet, freeScratch, makeSheet, makeTearingSheet, paperSize, writePageNumber,
+  BOARDS, clipToPaper, drawFlyingSheets, drawRings, drawStack, FlyingSheet, freeScratch, makeSheet, makeTearingSheet, paperSize, writePageNumber,
 } from './paper.js';
 import {describeDie, diceInOrder, drawBadge, outputsOf, sketchDice} from './score.js';
 import {sounds} from './sound.js';
@@ -149,6 +149,7 @@ const draw = () => {
   pages = splitIntoPages();
   flipbook.jumpTo(flipbook.page);
   showPage(flipbook.page);
+  drawStack($('log-stack'), paperSize(book), BOARDS.log);
   drawRings($('log-rings'), book.offsetWidth);
   $('log-text').textContent = describePage(flipbook.page);
   book.setAttribute('aria-label', empty ? '기록 노트. 아직 기록이 없습니다' : '기록 노트. 위아래 화살표로 넘김');
@@ -233,5 +234,14 @@ const wipe = () => {
 $('wipe-badge').onclick = () => askToWipe(!isUp('wipe-confirm'));
 $('wipe-confirm').onclick = wipe;
 addEventListener('pointerdown', event => {
-  if (isUp('wipe-confirm') && !event.target.closest('#wipe-confirm,#wipe-badge')) askToWipe(false);
+  if (!isUp('wipe-confirm') || event.target.closest('#wipe-confirm,#wipe-badge')) return;
+  askToWipe(false);
+  event.hasDismissed = true; // 묻는 것만 닫고 노트는 그대로 둠
 }, true);
+
+/* 탁자 위의 노트에 보일 마지막 장 */
+export const paintLogNote = () => {
+  pages = splitIntoPages();
+  return paintedPage(pages.length - 1);
+};
+export const notePageWidth = () => book.offsetWidth;

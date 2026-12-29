@@ -1,7 +1,7 @@
 /* 규칙 노트: 규칙 목록을 모눈종이에 장별로 적음. 연필을 들면 고칠 수 있는 규칙과 새 규칙 자리에 플래그가 붙음.
    보이는 글자는 캔버스에 그린 것이고, 진짜 글자는 자리와 누르기만 맡음. 쉴 때와 넘길 때 같은 그림을 써서 글자가 변하지 않음 */
 import {Flipbook} from './flipbook.js';
-import {clipToPaper, drawRings, makeSheet, paperSize, TAB_WIDTH, tint, writePageNumber} from './paper.js';
+import {BOARDS, clipToPaper, drawRings, drawStack, makeSheet, paperSize, TAB_WIDTH, tint, writePageNumber} from './paper.js';
 import {countsFor, parseRules} from './rules.js';
 import {sounds} from './sound.js';
 import {DEFAULT_RULE, MAX_DICE, MAX_RULES, save, state} from './state.js';
@@ -341,6 +341,7 @@ export const showRuleBook = shown => {
       layOutRules(state.selectedRule);
     }
     drawRings($('rule-rings'), book.offsetWidth);
+  drawStack($('rule-stack'), paperSize(book), BOARDS.rules);
     placePencil();
   }
   book.classList.toggle('up', shown);
@@ -349,6 +350,7 @@ export const showRuleBook = shown => {
 export const resizeRuleBook = () => {
   flipbook.finish();
   drawRings($('rule-rings'), book.offsetWidth);
+  drawStack($('rule-stack'), paperSize(book), BOARDS.rules);
   layOutRules();
   placePencil();
 };
@@ -407,5 +409,13 @@ book.addEventListener('click', event => {
 }, true);
 book.addEventListener('pointermove', event => book.classList.toggle('on-flag', !!flagAt(event)));
 addEventListener('pointerdown', event => {
-  if (holdingPencil && !event.target.closest('#rule-book,#pencil-badge,#pencil-hint')) holdPencil(false);
+  if (!holdingPencil || event.target.closest('#rule-book,#pencil-badge,#pencil-hint')) return;
+  holdPencil(false);
+  event.hasDismissed = true; // 연필만 내려놓고 노트는 그대로 둠
 }, true);
+
+/* 탁자 위의 노트에 보일 장 */
+export const paintRuleNote = () => {
+  if (!book.classList.contains('up')) layOutRules(state.selectedRule);
+  return makeRuleSheet().front;
+};

@@ -7,14 +7,15 @@ import {CLOTH_SURFACE, DESK_SURFACE, Shadow, deskShadow, receiveOn} from './shad
 import {sounds} from './sound.js';
 import {state} from './state.js';
 import {BOX, camera, canvas, matte, measurePulledBack, measureTable, pixelsToUnits, roominess, scene, toScreen, traceRoundRect, view} from './table.js';
-import {clamp, createCanvas, easeInOut, gradient, lerp, smoothstep} from './util.js';
+import {clamp, createCanvas, easeInOut, gradient, lerp, setPressed, smoothstep} from './util.js';
 
 const DESK = BOX.bottom;
 const PICK_TIME = 260, PICK_RADIUS = 34;
 const degrees = value => value * Math.PI / 180;
 
 const parts = {ready: false};
-let opened = null; // 'case'(주사위 상자), 'cloths'(천 묶음), null
+let opened = null; // 'case'(주사위 상자), 'cloths'(천 묶음), 'both', null
+export const isSampleOpen = name => opened === name || opened === 'both';
 
 const roundRect = (width, height, corner) => traceRoundRect(new THREE.Shape(), width, height, corner);
 const extrude = (shape, depth) => new THREE.ExtrudeGeometry(shape, {depth, bevelEnabled: false, curveSegments: 8});
@@ -251,7 +252,8 @@ const bend = (cloth, amount) => {
 const placeCloths = () => {
   const {group, ring, cloths, cast, progress, order, next, turned, rest, restTurn, held, heldTurn, heldScale} = parts.cloths;
   const t = easeInOut(progress), count = turnCount(parts.cloths), last = cloths.length - 1;
-  group.position.copy(rest).lerp(held, t);
+  /* 주사위 상자를 보려고 화면을 옮겨도 든 천은 화면의 같은 자리에 있음 */
+  group.position.copy(rest).lerp(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(-view.pan).add(held), t);
   group.quaternion.copy(restTurn).slerp(heldTurn, t);
   group.scale.setScalar(lerp(1, heldScale, t));
 
@@ -300,28 +302,28 @@ const placeCloths = () => {
 /* 아직 움직이는 중이면 true */
 const moveCloths = elapsed => {
   const {cloths} = parts, isLeaving = !view.open; // 메뉴를 닫는 중에는 돌리지 않고, 보이지 않게 된 다음 순서만 바꿈
-  if (opened !== 'cloths' && !cloths.next && cloths.cloths[cloths.order[cloths.order.length - 1]].id !== state.feltColor) {
+  if (!isSampleOpen('cloths') && !cloths.next && cloths.cloths[cloths.order[cloths.order.length - 1]].id !== state.feltColor) {
     cloths.next = orderFrom(state.feltColor);
   }
   const isTurning = cloths.next && (cloths.turned > 0 || !isLeaving);
-  const mustWait = isTurning && opened !== 'cloths' && cloths.turned < turnDuration(cloths) * 0.62;
+  const mustWait = isTurning && !isSampleOpen('cloths') && cloths.turned < turnDuration(cloths) * 0.62;
   if (isTurning) cloths.turned += elapsed;
   if (isTurning ? cloths.turned >= turnDuration(cloths) : cloths.next && !view.progress) {
     Object.assign(cloths, {order: cloths.next, next: null, turned: 0});
   }
-  if (!mustWait || isLeaving) cloths.progress = clamp(cloths.progress + (opened === 'cloths' ? elapsed : -elapsed) / SPREAD_TIME, 0, 1);
+  if (!mustWait || isLeaving) cloths.progress = clamp(cloths.progress + (isSampleOpen('cloths') ? elapsed : -elapsed) / SPREAD_TIME, 0, 1);
   if (isLeaving) cloths.progress = Math.min(cloths.progress, view.progress);
   const chosen = cloths.order.findIndex(i => cloths.cloths[i].id === state.feltColor);
   let isParting = false;
   cloths.cloths.forEach((cloth, i) => {
     const side = Math.sign(cloths.order.indexOf(i) - chosen);
-    const target = opened !== 'cloths' || !side ? 0 : side > 0 ? PART.above : PART.below;
+    const target = !isSampleOpen('cloths') || !side ? 0 : side > 0 ? PART.above : PART.below;
     if (cloth.parted === target) return;
     cloth.parted += (target - cloth.parted) * (1 - Math.exp(-elapsed / PART.time));
     if (Math.abs(target - cloth.parted) < 0.05) cloth.parted = target;
     isParting = true;
   });
-  return isParting || !!cloths.next || cloths.progress !== (opened === 'cloths' ? 1 : 0);
+  return isParting || !!cloths.next || cloths.progress !== (isSampleOpen('cloths') ? 1 : 0);
 };
 
 /* ---------- 자리 ---------- */
@@ -361,14 +363,17 @@ export const buildSamples = () => {
 export const openedSample = () => opened;
 export const openSample = name => {
   if (name === opened) return;
-  if (opened) closeSample();
+  if (opened && name !== 'both') closeSample(); // 하나가 열려 있을 때 둘 다 열면 나머지만 마저 엶
+  const before = opened;
   opened = name;
-  if (name === 'cloths') sounds.clothSpread();
-  else sounds.caseOpened();
+  if (isSampleOpen('cloths') && before !== 'cloths') sounds.clothSpread();
+  if (isSampleOpen('case') && before !== 'case') sounds.caseOpened();
+  setPressed('decorate-button', name === 'both');
 };
 export const closeSample = () => {
-  if (opened === 'cloths') sounds.clothSpread();
+  if (isSampleOpen('cloths')) sounds.clothSpread();
   opened = null;
+  setPressed('decorate-button', false);
 };
 /* 접힌 천 묶음은 휴대폰에서 가장자리만 보이므로, 고리와 둘레까지 누를 수 있게 함 */
 const isNearPack = (x, y) => {
@@ -385,11 +390,11 @@ export const sampleAt = (x, y, raycaster) => {
   const hits = raycaster.intersectObjects(parts.cloths.cloths.map(({mesh}) => mesh));
   if (hits.length) {
     const top = hits.reduce((a, b) => b.object.renderOrder > a.object.renderOrder ? b : a).object;
-    return {name: 'cloths', id: opened === 'cloths' ? parts.cloths.cloths.find(({mesh}) => mesh === top).id : null};
+    return {name: 'cloths', id: isSampleOpen('cloths') ? parts.cloths.cloths.find(({mesh}) => mesh === top).id : null};
   }
-  if (opened !== 'cloths' && isNearPack(x, y)) return {name: 'cloths', id: null};
+  if (!isSampleOpen('cloths') && isNearPack(x, y)) return {name: 'cloths', id: null};
   if (!raycaster.intersectObject(parts.case.group, true).length) return null;
-  if (opened !== 'case') return {name: 'case', id: null};
+  if (!isSampleOpen('case')) return {name: 'case', id: null};
   let id = null, nearest = PICK_RADIUS;
   for (const die of parts.case.dice) {
     const at = toScreen(die.mesh.getWorldPosition(new THREE.Vector3()), clientWidth, clientHeight), gap = Math.hypot(at.x - x, at.y - y);
@@ -421,7 +426,7 @@ export const moveSamples = elapsed => {
     moving = true;
   };
   const wasOpen = box.progress > 0;
-  approach(box, opened === 'case' ? 1 : 0, LID_TIME);
+  approach(box, isSampleOpen('case') ? 1 : 0, LID_TIME);
   if (wasOpen && !box.progress) sounds.lidClosed();
   moving = moveCloths(elapsed) || moving;
   for (const sample of box.dice) {
