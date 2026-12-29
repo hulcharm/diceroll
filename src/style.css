@@ -37,7 +37,8 @@ button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
   overflow: clip;
 }
 /* 다 만들 때까지 화면을 덮음 */
-#loading { position: absolute; z-index: 10; inset: 0; height: 100dvh; display: grid; place-items: center; background: var(--ivory); color: var(--burgundy); font-size: 18px; font-weight: 700; }
+#loading { position: absolute; z-index: 10; inset: 0; height: 100dvh; display: grid; place-items: center; background: #7d2230; }
+#loading span { padding: 12px 22px; border-radius: 18px; background: var(--ivory); color: var(--burgundy); font-size: 18px; font-weight: 700; }
 #tray { display: block; width: 100%; height: 100%; touch-action: none; }
 .glass {
   position: absolute;

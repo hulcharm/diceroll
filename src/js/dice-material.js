@@ -115,6 +115,23 @@ void main() {
     inside += .55 * pow(max(dot(reflect(normalize(turn * ray), back), normalize(vec3(.35, -.5, .75))), 0.), 10.);
     depth /= size;
   #endif
+  #ifdef BLENDED
+    /* 뒷면들을 거리에 따라 섞어, 뒷면의 모서리가 조각난 무늬로 비치지 않게 함 */
+    float total = 0.;
+    back = vec3(0.); depth = 0.;
+    for (int i = 0; i < 20; i++) {
+      if (i >= planeCount) break;
+      float toward = dot(ray, planes[i].xyz);
+      if (toward <= .001) continue;
+      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-BLENDED * away) * toward;
+      back += planes[i].xyz * share;
+      depth += away * share;
+      total += share;
+    }
+    back = turn * back / max(total, 1e-6);
+    depth /= max(total, 1e-6);
+    inside = mix(.85, 1.15, smoothstep(-.8, .9, dot(back, -L)));
+  #endif
 
   vec3 color = body, glow = vec3(0.);
   float rough = roughness, shine = metal, lit = 1.;
@@ -170,7 +187,7 @@ export const createDieMaterial = (kind, style, numbers) => {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT.replace('SURFACE', () => style.surface || '').replace('RELIEF', (style.relief ?? 0.02).toFixed(3)),
-    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: ''}, ...style.isCarved && {CARVED: ''}},
+    defines: {...style.isEdged && {EDGED: ''}, ...style.blend ? {BLENDED: style.blend.toFixed(1)} : style.density && {CLEAR: ''}, ...style.isCarved && {CARVED: ''}},
     extensions: {derivatives: true},
     lights: true,
     uniforms: {

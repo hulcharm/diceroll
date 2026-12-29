@@ -75,35 +75,8 @@ const paintLinen = () => {
     return [188 * light, 146 * light, 99 * light];
   });
 };
-/* TRPG의 전투 지도. 얼룩진 양피지에 한 칸이 길이 1(실물 1인치)인 모눈 */
-const paintMap = () => {
-  const [canvas, c] = createCanvas(SIZE, SIZE, 1), square = SIZE / TILE;
-  c.fillStyle = '#cfbd94';
-  c.fillRect(0, 0, SIZE, SIZE);
-  for (let i = 0; i < 90; i++) {
-    const x = random() * SIZE, y = random() * SIZE, radius = 50 + random() * 150, tone = random() < 0.5 ? '120,85,40' : '255,244,214';
-    for (const left of [x - SIZE, x, x + SIZE]) for (const top of [y - SIZE, y, y + SIZE]) {
-      if (left < -radius || left > SIZE + radius || top < -radius || top > SIZE + radius) continue;
-      const stain = c.createRadialGradient(left, top, 0, left, top, radius);
-      stain.addColorStop(0, `rgba(${tone},.1)`);
-      stain.addColorStop(1, `rgba(${tone},0)`);
-      c.fillStyle = stain;
-      c.fillRect(left - radius, top - radius, 2 * radius, 2 * radius);
-    }
-  }
-  for (let i = 0; i < 30000; i++) {
-    c.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(60,40,10,.06)';
-    c.fillRect(random() * SIZE, random() * SIZE, 2, 2);
-  }
-  c.fillStyle = 'rgba(84,58,28,.42)';
-  for (let i = 0; i < TILE; i++) {
-    c.fillRect((i + 0.5) * square - 1, 0, 2.2, SIZE);
-    c.fillRect(0, (i + 0.5) * square - 1, SIZE, 2.2);
-  }
-  return canvas;
-};
 
-const PAINTERS = {felt: paintFelt, leather: paintLeather, linen: paintLinen, map: paintMap}, images = {}, maps = {};
+const PAINTERS = {felt: paintFelt, leather: paintLeather, linen: paintLinen}, images = {}, maps = {};
 const imageOf = ({pattern = 'felt'}) => images[pattern] ||= PAINTERS[pattern]();
 /* 무늬에 곱할 색. 펠트가 아니면 무늬에 색이 이미 있음 */
 export const tintOf = ({floor, pattern}) => pattern ? new THREE.Color('#fff') : new THREE.Color(floor).multiplyScalar(BRIGHTEN);
