@@ -6,7 +6,7 @@ import {resizeLogBook, showLogBook} from './log-book.js';
 import {takeNote} from './notes.js';
 import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
-import {closeSample, isSampleOpen, openSample, openedSample} from './samples.js';
+import {closeSample, openSample, openedSample} from './samples.js';
 import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
 import {unlockSound} from './sound.js';
 import {save, state} from './state.js';
@@ -65,11 +65,10 @@ export const toggleBook = book => {
 };
 $('log-button').onclick = () => toggleBook('log');
 $('rules-button').onclick = () => toggleBook('rules');
-/* 주사위 상자와 천 견본을 함께 열고 닫음 */
+/* 주사위 상자와 천 견본을 함께 엶. 하나라도 열려 있으면 닫음 */
 $('decorate-button').onclick = () => {
-  const isOpen = isSampleOpen('case') && isSampleOpen('cloths');
   if (wanted) showBook(null);
-  if (isOpen) closeSample();
+  if (openedSample()) closeSample();
   else openSample('both');
   wake();
 };

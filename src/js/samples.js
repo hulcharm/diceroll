@@ -363,12 +363,11 @@ export const buildSamples = () => {
 export const openedSample = () => opened;
 export const openSample = name => {
   if (name === opened) return;
-  if (opened && name !== 'both') closeSample(); // 하나가 열려 있을 때 둘 다 열면 나머지만 마저 엶
-  const before = opened;
+  if (opened) closeSample();
   opened = name;
-  if (isSampleOpen('cloths') && before !== 'cloths') sounds.clothSpread();
-  if (isSampleOpen('case') && before !== 'case') sounds.caseOpened();
-  setPressed('decorate-button', name === 'both');
+  if (isSampleOpen('cloths')) sounds.clothSpread();
+  if (isSampleOpen('case')) sounds.caseOpened();
+  setPressed('decorate-button', true);
 };
 export const closeSample = () => {
   if (isSampleOpen('cloths')) sounds.clothSpread();
