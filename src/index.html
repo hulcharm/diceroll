@@ -7,18 +7,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alfa+Slab+One&family=Grenze+Gotisch:wght@800&family=Nunito:wght@900&family=Orbitron:wght@800&display=block&text=0123456789D.%2F%2C%3F%E2%88%92">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js">
 <!-- style.css -->
 </head>
 <body>
+<div id="loading" role="status">불러오는 중</div>
+<!-- 위의 말이 먼저 보이도록, 숫자 폰트는 그 뒤에서 불러옴 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alfa+Slab+One&family=Grenze+Gotisch:wght@800&family=Nunito:wght@900&family=Orbitron:wght@800&display=block&text=0123456789D.%2F%2C%3F%E2%88%92">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="trash-icon" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
 </svg>
 
 <div id="app">
   <canvas id="tray" role="img" aria-label="주사위를 굴리는 공간. 휙 밀면 굴러갑니다"></canvas>
-  <div id="alert" class="glass" role="status"><div id="alert-text">불러오는 중</div></div>
+  <div id="alert" class="glass" role="status" hidden><div id="alert-text"></div></div>
   <div id="result"><div id="result-dice" class="dice-row" role="status"></div></div>
 
   <button id="menu-toggle" class="glass" aria-label="설정" aria-expanded="false">

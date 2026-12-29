@@ -15,7 +15,6 @@ const applyCloth = () => {
   const cloth = choiceOf(CLOTHS, state.cloth);
   setCloth(cloth);
   setReflectedFloor(cloth.floor); // 반짝이는 주사위에 비침
-  document.documentElement.style.setProperty('--felt', cloth.floor);
 };
 export const applyLook = () => {
   applyDice();
