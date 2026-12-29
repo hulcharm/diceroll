@@ -8,10 +8,10 @@
 const numbers = {spacing: -0.045, margin: 0.07, mark: 'bar'};
 export const DICE_STYLES = [
   {...numbers, id: 'ivory', name: '상아', body: '#f4e7d2', ink: '#5e1420', roughness: 0.45},
-  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.04, density: 1.05, sharpness: 8, darkest: 0.6, surface: `
-    color = exp(-density * (depth + .15) * (1. - body)) * (inside * vec3(.6, .42, .46) + 1.15 * floorBehind(normalize(mat3(vTurn) * ray)));
-    glow = body * vec3(1., .5, .5) * caustic * exp(-depth) * 1.1;
-    lit = .25;`},
+  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.03, density: 1.8, sharpness: 22, darkest: 0.6, surface: `
+    color = exp(-density * (depth + .15) * (1. - body)) * (vec3(.62, .3, .34) + 1.2 * throughGlass(ray, back, depth)); // 앞의 것은 속을 떠도는 빛
+    glow = body * caustic * .35;
+    lit = 0.;`},
   {...numbers, id: 'galaxy', name: '은하', mark: 'star', font: '800 $px Orbitron', body: '#070a26', second: '#5a1f9e', third: '#12a0b8', haze: '#4b3a9e',
     ink: '#f1f3fa', inkMetal: 0.25, roughness: 0.1, surface: `
     vec3 q = p * 1.7, warp = vec3(cloud(q + 3.), cloud(q + 9.), cloud(q + 15.));

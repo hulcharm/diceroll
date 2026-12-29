@@ -84,12 +84,19 @@ vec3 glitter(vec3 p, vec3 ray, vec3 V) {
   }
   return sum;
 }
-/* 비치는 주사위 너머로 보이는 바닥의 천. 눈길이 뒷면에서 다시 꺾이는 것은 무시하고, 주사위가 드리운 그림자는 공으로 어림함 */
-vec3 floorBehind(vec3 worldRay) {
+/* from에서 d쪽으로 보이는 바닥의 천. 주사위가 드리운 그림자는 공으로 어림함 */
+vec3 floorAt(vec3 from, vec3 d) {
   float radius = .5 * size * length(vTurn[0]);
-  vec3 L = normalize(sun), p = vWorld + worldRay * max(vWorld.z - vCenter.z + radius, 0.) / max(-worldRay.z, .25), toCenter = vCenter - p;
+  vec3 L = normalize(sun), p = from + d * min(max(from.z - vCenter.z + radius, 0.) / max(-d.z, .1), 6. * radius), toCenter = vCenter - p;
   float shade = smoothstep(1.25, .8, length(toCenter - L * dot(toCenter, L)) / radius);
-  return texture2D(cloth, p.xy / ${CLOTH_TILE}.).rgb * clothTint * (1. - .45 * shade);
+  return texture2D(cloth, p.xy / ${CLOTH_TILE}.).rgb * clothTint * (1. - .4 * shade);
+}
+/* 맑은 주사위 너머로 보이는 것. 눈길은 뒷면에서 다시 꺾여 나가고, 너무 비스듬하면 뒷면에 되비침 */
+vec3 throughGlass(vec3 ray, vec3 back, float depth) {
+  float scale = length(vTurn[0]);
+  vec3 r = normalize(vTurn * ray), face = normalize(back), from = vWorld + r * depth * size * scale, out_ = refract(r, -face, 1.5);
+  if (dot(out_, out_) < .01) out_ = reflect(r, face);
+  return mix(floorAt(from, out_), vec3(.5 + .25 * out_.z), smoothstep(-.3, .1, out_.z)); // 위로 나가면 방의 빛이 보임
 }
 /* p: 주사위 안의 자리, n: 면의 방향, ray: 속으로 꺾여 들어간 눈길, depth: 뒷면까지의 거리, inside: 뒷면의 밝기, caustic: 속에서 햇빛이 모인 정도, back: 뒷면의 방향 */
 void surface(vec3 p, vec3 n, vec3 ray, vec3 V, float depth, float inside, float caustic, vec3 back, inout vec3 color, inout float rough, inout float lit, inout vec3 glow) {
@@ -113,13 +120,18 @@ void main() {
   float depth = 1., inside = 1., caustic = 0.;
   #ifdef CLEAR
     /* 뒷면들을 거리에 따라 섞어, 뒷면의 모서리가 조각난 무늬로 비치지 않게 함 */
-    float total = 0.;
+    float total = 0., nearest = 1e3;
     back = vec3(0.); depth = 0.;
     for (int i = 0; i < 20; i++) {
       if (i >= planeCount) break;
       float toward = dot(ray, planes[i].xyz);
+      if (toward > .001) nearest = min(nearest, max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size);
+    }
+    for (int i = 0; i < 20; i++) {
+      if (i >= planeCount) break;
+      float toward = dot(ray, planes[i].xyz);
       if (toward <= .001) continue;
-      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-CLEAR * away) * toward;
+      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(CLEAR * (nearest - away)) * toward;
       back += planes[i].xyz * share;
       depth += away * share;
       total += share;
