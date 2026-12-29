@@ -46,8 +46,8 @@ const MARKS = {
     c.fill();
   },
 };
-/* 거꾸로 보면 다른 값이 되는 숫자. 로마 숫자는 IX와 XI도 서로 뒤집힌 모양 */
-const needsMark = (kind, value, {roman}) => kind !== 'D4' && (value === 6 || value === 9 || !!roman && value === 11);
+/* 거꾸로 보면 다른 값이 되는 숫자. 로마 숫자는 VI의 V가 위아래를 알려 주므로, 서로 뒤집힌 모양인 IX와 XI에만 표시함 */
+const needsMark = (kind, value, {roman}) => kind !== 'D4' && (value === 9 || value === (roman ? 11 : 6));
 
 /* ---------- 로마 숫자 ----------
    옛 시계의 숫자처럼 굵은 획과 가는 획을 번갈아 쓰고, 이웃한 글자의 세리프를 맞붙임. 높이 1 기준이고 한가운데가 원점.
