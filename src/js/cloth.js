@@ -3,7 +3,7 @@ import {clamp, createCanvas} from './util.js';
 
 const SIZE = 1024; // 모든 무늬는 상하좌우의 끝이 이어짐
 const FIBERS = 160, GROUPS = 8; // 보풀은 가로세로 FIBERS개씩, 뭉치지 않게 칸마다 하나
-const TILE = 8; // 무늬 한 장이 덮는 길이
+export const CLOTH_TILE = 8; // 무늬 한 장이 덮는 길이
 const {random} = Math; // 무늬에는 굴림에 쓰는 느린 난수가 필요 없음
 const BRIGHTEN = 1.075; // 무늬를 입히면 어두워지는 만큼 천의 색을 밝힘
 
@@ -82,7 +82,7 @@ const imageOf = ({pattern = 'felt'}) => images[pattern] ||= PAINTERS[pattern]();
 export const tintOf = ({floor, pattern}) => pattern ? new THREE.Color('#fff') : new THREE.Color(floor).multiplyScalar(BRIGHTEN);
 /* 천 조각에 무늬를 입힘. scale은 길이 1의 px */
 export const layCloth = (c, cloth, width, height, scale) => {
-  const tile = TILE * scale;
+  const tile = CLOTH_TILE * scale;
   c.save();
   if (!cloth.pattern) c.globalCompositeOperation = 'multiply';
   for (let x = 0; x < width; x += tile) for (let y = 0; y < height; y += tile) c.drawImage(imageOf(cloth), x, y, tile, tile);
@@ -98,6 +98,6 @@ export const clothMapOf = cloth => {
 };
 /* 크기가 바뀌어도 무늬는 가운데를 중심으로 그대로 있음 */
 export const fitClothMap = (map, width, height) => {
-  map.repeat.set(width / TILE, height / TILE);
-  map.offset.set(-width / TILE / 2, -height / TILE / 2);
+  map.repeat.set(width / CLOTH_TILE, height / CLOTH_TILE);
+  map.offset.set(-width / CLOTH_TILE / 2, -height / CLOTH_TILE / 2);
 };

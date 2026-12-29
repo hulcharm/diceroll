@@ -3,14 +3,14 @@
 /* 숫자: font($는 크기. 없으면 Nunito), spacing(자간), margin(면 가장자리와의 사이), mark(6과 9의 표시),
    outline(윤곽만 그릴 때의 굵기), roman(로마 숫자로 적을 때의 가장 큰 높이). 길이는 글자 크기나 면의 안쪽 반지름에 대한 비율
    테두리: isEdged(둥근 모서리를 칠함), inset과 lineWidth(면 안쪽의 선)
-   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), isCarved(음각), relief(숫자의 높이),
+   재질: body, second, third, ink, edge(색), inkMetal과 metal(금속), roughness, density(비치는 재질의 짙기), sharpness(뒷면의 모서리가 비치는 또렷함), darkest(그늘진 뒷면의 밝기), isCarved(음각), relief(숫자의 높이),
    haze(보관함 속에 비치는 색), surface(무늬를 만드는 GLSL. 쓸 수 있는 것은 dice-material.js의 surface 함수에) */
 const numbers = {spacing: -0.045, margin: 0.07, mark: 'bar'};
 export const DICE_STYLES = [
   {...numbers, id: 'ivory', name: '상아', body: '#f4e7d2', ink: '#5e1420', roughness: 0.45},
-  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.06, density: 1.15, surface: `
-    color = exp(-density * depth * (1. - body)) * inside * vec3(.86, .75, .8);
-    color *= mix(vec3(1.), floorColor * 1.6 + .35, .25 * max(0., -back.z));
+  {...numbers, id: 'ruby', name: '루비', body: '#d80f2c', ink: '#ffffff', roughness: 0.04, density: 1.05, sharpness: 8, darkest: 0.6, surface: `
+    color = exp(-density * (depth + .15) * (1. - body)) * (inside * vec3(.6, .42, .46) + 1.15 * floorBehind(normalize(mat3(vTurn) * ray)));
+    glow = body * vec3(1., .5, .5) * caustic * exp(-depth) * 1.1;
     lit = .25;`},
   {...numbers, id: 'galaxy', name: '은하', mark: 'star', font: '800 $px Orbitron', body: '#070a26', second: '#5a1f9e', third: '#12a0b8', haze: '#4b3a9e',
     ink: '#f1f3fa', inkMetal: 0.25, roughness: 0.1, surface: `
@@ -38,7 +38,7 @@ export const DICE_STYLES = [
     vec3 q = p * vec3(1., 1., .32) + vec3(.7, .35, 0.);
     float knot = cloud(p * vec3(1.6, 1.6, .5)), ring = pow(.5 + .5 * sin((length(q.xy) * 7.5 + knot * 3.4) * 3.1), 1.6);
     color = mix(color, second, ring * .72 + .2 * smoothNoise(p * vec3(70., 70., 5.))) * (.92 + .2 * knot);`},
-  {...numbers, id: 'aurora', name: '오로라', body: '#dfeffc', ink: '#1b2f6b', roughness: 0.05, density: 0.8, surface: `
+  {...numbers, id: 'aurora', name: '오로라', body: '#dfeffc', ink: '#1b2f6b', roughness: 0.05, density: 0.8, sharpness: 5, darkest: 0.85, surface: `
     float hue = dot(back, V) * 2.2 + dot(n, normalize(vToEye)) * 2.6 + depth * .7;
     color = exp(-density * depth * (1. - body)) * inside * .92;
     color *= mix(vec3(1.), .925 + .375 * cos(6.283 * (hue + vec3(0., .33, .67))), .62);

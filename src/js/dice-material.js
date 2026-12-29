@@ -1,4 +1,5 @@
 /* 주사위의 재질. 무늬는 주사위 속까지 이어진 입체 무늬이고, 비치는 재질은 눈길이 속을 지나 닿는 뒷면을 계산함 */
+import {CLOTH_TILE, clothMapOf, tintOf} from './cloth.js';
 import {shapeOf} from './geometry.js';
 import {SUN} from './shadow.js';
 
@@ -21,6 +22,7 @@ const VERTEX = `
 varying vec3 vPosition, vNormal, vToEye, vWorld;
 varying vec2 vUv;
 varying mat3 vTurn;
+varying vec3 vCenter;
 void main() {
   vec4 worldPosition = modelMatrix * vec4(position, 1.);
   vec3 transformedNormal = normalMatrix * normal;
@@ -29,6 +31,7 @@ void main() {
   vUv = uv;
   vWorld = worldPosition.xyz;
   vTurn = mat3(modelMatrix);
+  vCenter = modelMatrix[3].xyz;
   float grown = dot(vTurn[0], vTurn[0]);
   vToEye = (cameraPosition - worldPosition.xyz) * vTurn / grown;
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
@@ -45,11 +48,12 @@ precision highp sampler3D;
 varying vec3 vPosition, vNormal, vToEye, vWorld;
 varying vec2 vUv;
 varying mat3 vTurn;
-uniform sampler2D numbers;
+varying vec3 vCenter;
+uniform sampler2D numbers, cloth;
 uniform sampler3D noise;
 uniform vec4 planes[20];
 uniform int planeCount;
-uniform vec3 body, second, third, ink, edge, sun, floorColor;
+uniform vec3 clothTint, body, second, third, ink, edge, sun, floorColor;
 uniform float inkMetal, metal, roughness, density, size;
 
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -80,8 +84,15 @@ vec3 glitter(vec3 p, vec3 ray, vec3 V) {
   }
   return sum;
 }
-/* p: 주사위 안의 자리, n: 면의 방향, ray: 속으로 꺾여 들어간 눈길, depth: 뒷면까지의 거리, inside: 뒷면의 밝기, back: 뒷면의 방향 */
-void surface(vec3 p, vec3 n, vec3 ray, vec3 V, float depth, float inside, vec3 back, inout vec3 color, inout float rough, inout float lit, inout vec3 glow) {
+/* 비치는 주사위 너머로 보이는 바닥의 천. 눈길이 뒷면에서 다시 꺾이는 것은 무시하고, 주사위가 드리운 그림자는 공으로 어림함 */
+vec3 floorBehind(vec3 worldRay) {
+  float radius = .5 * size * length(vTurn[0]);
+  vec3 L = normalize(sun), p = vWorld + worldRay * max(vWorld.z - vCenter.z + radius, 0.) / max(-worldRay.z, .25), toCenter = vCenter - p;
+  float shade = smoothstep(1.25, .8, length(toCenter - L * dot(toCenter, L)) / radius);
+  return texture2D(cloth, p.xy / ${CLOTH_TILE}.).rgb * clothTint * (1. - .45 * shade);
+}
+/* p: 주사위 안의 자리, n: 면의 방향, ray: 속으로 꺾여 들어간 눈길, depth: 뒷면까지의 거리, inside: 뒷면의 밝기, caustic: 속에서 햇빛이 모인 정도, back: 뒷면의 방향 */
+void surface(vec3 p, vec3 n, vec3 ray, vec3 V, float depth, float inside, float caustic, vec3 back, inout vec3 color, inout float rough, inout float lit, inout vec3 glow) {
   SURFACE
 }
 void main() {
@@ -99,7 +110,7 @@ void main() {
     edged = max(edged, smoothstep(.9985, .985, flatness));
   #endif
   vec3 ray = refract(-toEye, n, 1. / 1.5), back = N;
-  float depth = 1., inside = 1.;
+  float depth = 1., inside = 1., caustic = 0.;
   #ifdef CLEAR
     /* 뒷면들을 거리에 따라 섞어, 뒷면의 모서리가 조각난 무늬로 비치지 않게 함 */
     float total = 0.;
@@ -108,19 +119,21 @@ void main() {
       if (i >= planeCount) break;
       float toward = dot(ray, planes[i].xyz);
       if (toward <= .001) continue;
-      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-5. * away) * toward;
+      float away = max(planes[i].w - dot(vPosition, planes[i].xyz), 0.) / toward / size, share = exp(-CLEAR * away) * toward;
       back += planes[i].xyz * share;
       depth += away * share;
       total += share;
     }
-    back = turn * back / max(total, 1e-6);
-    depth /= max(total, 1e-6);
-    inside = mix(.85, 1.15, smoothstep(-.8, .9, dot(back, -L)));
+    back = turn * back / max(total, 1e-20);
+    depth /= max(total, 1e-20);
+    inside = mix(1.15, mix(DARKEST, 1.15, smoothstep(-.8, .9, dot(back, -L))), smoothstep(.2, 1., depth)); // 얇은 곳은 어두워지지 않음
+    /* 햇빛이 속을 지나 반대쪽에 모인 밝은 곳 */
+    caustic = pow(max(dot(normalize(reflect(turn * ray, normalize(back))), normalize(vec3(.35, -.5, .75))), 0.), 6.);
   #endif
 
   vec3 color = body, glow = vec3(0.);
   float rough = roughness, shine = metal, lit = 1.;
-  surface(vPosition / size, n, ray, V, depth, inside, back, color, rough, lit, glow);
+  surface(vPosition / size, n, ray, V, depth, inside, caustic, back, color, rough, lit, glow);
 
   #ifdef CARVED
     /* 끌로 판 숫자: 바닥은 거칠고, 햇빛 쪽 벽 밑에는 그늘이, 반대쪽 모서리에는 밝은 테가 생김 */
@@ -160,11 +173,17 @@ void main() {
   float spot = pow(max(dot(N, normalize(L + V)), 0.), sharpness) * (sharpness + 8.) / 80.;
   vec3 result = color * (1. - shine) * mix(1., .5 + .62 * facing * mix(.35, 1., shadow), lit);
   result += min(room(reflect(-V, N), rough), vec3(mix(9., 1.18, shine))) * mirror + mirror * spot * facing * shadow + glow;
-  gl_FragColor = vec4(result * (1. - .35 * inked * smoothstep(0., .6, 1. - painted.b)), 1.);
+  result *= 1. - .35 * inked * smoothstep(0., .6, 1. - painted.b);
+  gl_FragColor = vec4(result, 1.);
 }`;
 
-const floorColor = {value: new THREE.Color()}; // 모든 주사위가 나눠 씀
-export const setReflectedFloor = color => floorColor.value.set(color);
+/* 주사위에 비치는 바닥. 모든 주사위가 나눠 씀 */
+const floor = {floorColor: {value: new THREE.Color()}, clothTint: {value: new THREE.Color()}, cloth: {value: null}};
+export const setFloorBehind = cloth => {
+  floor.floorColor.value.set(cloth.floor);
+  floor.clothTint.value.copy(tintOf(cloth));
+  floor.cloth.value = clothMapOf(cloth);
+};
 
 export const createDieMaterial = (kind, style, numbers) => {
   const {faces, height} = shapeOf(kind), color = value => ({value: new THREE.Color(value || '#000')});
@@ -172,12 +191,12 @@ export const createDieMaterial = (kind, style, numbers) => {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT.replace('SURFACE', () => style.surface || '').replace('RELIEF', (style.relief ?? 0.02).toFixed(3)),
-    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: ''}, ...style.isCarved && {CARVED: ''}},
+    defines: {...style.isEdged && {EDGED: ''}, ...style.density && {CLEAR: style.sharpness.toFixed(1), DARKEST: style.darkest.toFixed(2)}, ...style.isCarved && {CARVED: ''}},
     extensions: {derivatives: true},
     lights: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-      numbers: {value: numbers}, noise: {value: noise}, sun: {value: SUN}, floorColor,
+      numbers: {value: numbers}, noise: {value: noise}, sun: {value: SUN}, ...floor,
       planes: {value: Array.from({length: 20}, (_, i) => faces[i] ? new THREE.Vector4(...faces[i].normal.toArray(), faces[i].distance) : new THREE.Vector4())},
       planeCount: {value: faces.length}, size: {value: height},
       body: color(style.body), second: color(style.second), third: color(style.third), ink: color(style.ink), edge: color(style.edge),

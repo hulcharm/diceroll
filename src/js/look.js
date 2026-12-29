@@ -1,6 +1,6 @@
 /* 고른 종류를 주사위, 보관함, 굴리는 상자에 입힘 */
 import {paintBins} from './bins.js';
-import {setReflectedFloor} from './dice-material.js';
+import {setFloorBehind} from './dice-material.js';
 import {setDiceStyle} from './dice-mesh.js';
 import {CLOTHS, DICE_STYLES, choiceOf} from './palette.js';
 import {save, state} from './state.js';
@@ -14,7 +14,7 @@ const applyDice = () => {
 const applyCloth = () => {
   const cloth = choiceOf(CLOTHS, state.cloth);
   setCloth(cloth);
-  setReflectedFloor(cloth.floor); // 반짝이는 주사위에 비침
+  setFloorBehind(cloth);
 };
 export const applyLook = () => {
   applyDice();
