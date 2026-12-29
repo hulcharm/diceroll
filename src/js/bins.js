@@ -1,10 +1,11 @@
 /* 주사위 보관함 여섯 개. 뚜껑 위의 주사위가 종류를 알려 줌 */
+import {placeShadows} from './desk.js';
 import {KINDS, sidesOf} from './dice-kinds.js';
 import {createDieMesh, numberFont} from './dice-mesh.js';
 import {random, rotationShowing, shapeOf, vec} from './geometry.js';
 import {sounds} from './sound.js';
-import {camera, createSlab, matte, rack, renderer, scene} from './table.js';
-import {clamp, createCanvas, easeInOut, freeCanvas, gradient} from './util.js';
+import {camera, createSlab, matte, rack, renderer, scene, view} from './table.js';
+import {clamp, createCanvas, easeInOut, freeCanvas, gradient, prefersReducedMotion} from './util.js';
 
 const WIDTH = 0.6, DEPTH = 0.5, HEIGHT = 0.46;
 const LID_TIME = 170, LID_ANGLE = 1.05;
@@ -149,5 +150,41 @@ export const moveLids = elapsed => {
     moving = true;
   }
   return moving;
+};
+
+/* ---------- 떠오르기: 하나씩 조금 다른 때에 떠올라, 살짝 출렁이다 멈춤 ---------- */
+const FLOAT_TIME = 1900, STAGGER = [0, 70, 25, 95, 45, 110], SWAY = 0.034;
+let floatTime = 0, closedRise = 0; // 떠오르기 시작한 뒤의 시간(ms), 메뉴를 닫기 시작했을 때의 view.rise
+const heightAt = time => { // 0은 화면 아래, 1은 제자리
+  const t = Math.max(0, time) / 1000;
+  return 1 - Math.exp(-7.5 * t) * Math.cos(7 * t);
+};
+const swayAt = time => {
+  const t = Math.max(0, time - 260) / 1000, left = clamp((FLOAT_TIME - time) / 500, 0, 1);
+  return SWAY * Math.exp(-1.7 * t) * Math.sin(6.2 * t) * left;
+};
+export const leaveBins = () => { closedRise = view.rise; };
+/* 아직 움직이고 있으면 true */
+export const floatBins = elapsed => {
+  if (!view.progress) {
+    floatTime = closedRise = 0;
+    return false;
+  }
+  floatTime = prefersReducedMotion() ? FLOAT_TIME : Math.min(FLOAT_TIME, floatTime + elapsed);
+  const isStill = floatTime === FLOAT_TIME, leaving = closedRise ? clamp(1 - view.rise / closedRise, 0, 1) : 0;
+  KINDS.forEach((kind, i) => {
+    const time = floatTime - STAGGER[i], height = isStill ? 1 : heightAt(time) - leaving;
+    if (bins[kind]) bins[kind].group.position.y = (isStill ? 0 : swayAt(time)) - (1 - (isStill ? 1 - leaving : height)) * rack.userData.drop;
+  });
+  return !isStill;
+};
+/* 그림자는 출렁이지 않고 제자리에 짐 */
+export const shadeBins = () => {
+  if (!view.progress || Object.keys(bins).length < KINDS.length) return;
+  const leaving = closedRise ? clamp(1 - view.rise / closedRise, 0, 1) : 0, scale = rack.scale.x;
+  placeShadows(KINDS.map(kind => {
+    const {x, z} = binOf(kind).group.position;
+    return {center: rack.localToWorld(vec(x, HEIGHT * 0.4, z)), width: (WIDTH + 0.05) * scale, depth: (DEPTH + HEIGHT * 0.45) * scale};
+  }), clamp(heightAt(floatTime - 60), 0, 1) * (1 - leaving));
 };
 export const areLidsMoving = () => Object.values(bins).some(bin => bin.opened !== (bin.users ? 1 : 0));

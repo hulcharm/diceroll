@@ -1,5 +1,6 @@
 /* 주사위를 굴리고, 꺼내고, 넣음. 움직이는 것이 있을 때만 화면을 다시 그림 */
-import {BIN_TOP, binOf, moveLids, areLidsMoving, pointInBin} from './bins.js';
+import {BIN_TOP, areLidsMoving, binOf, floatBins, moveLids, pointInBin, shadeBins} from './bins.js';
+import {fitDesk} from './desk.js';
 import {KINDS} from './dice-kinds.js';
 import {createDieMesh} from './dice-mesh.js';
 import {random, vec} from './geometry.js';
@@ -43,12 +44,14 @@ const render = () => {
       die.mesh.quaternion.copy(sim.rotationOf(die));
     }
   }
+  shadeBins();
   renderer.render(scene, camera);
 };
 export const resizeTable = () => {
   const isHidden = !canvas.clientWidth || !canvas.clientHeight;
   if (isHidden || !sim || app.classList.contains('editing')) return; // 자판 때문에 화면이 줄어도 상자는 그대로 둠
   fitTable();
+  fitDesk();
   fitSamples();
   const {width, height} = measureTable();
   sim.setBox(width, height);
@@ -70,6 +73,7 @@ const drawFrame = now => {
   const stopped = (rolling || settling) && stepPhysics(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed);
   updateView();
+  const binsMoving = floatBins(elapsed);
   moveFlights(elapsed);
   sounds.diceHit(sim.impacts);
   sim.impacts = [];
@@ -79,7 +83,7 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = rolling || settling || viewMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
+  const busy = rolling || settling || viewMoving || binsMoving || lidsMoving || samplesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
 };
 /* 모두 멈췄으면 true */

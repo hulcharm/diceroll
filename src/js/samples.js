@@ -1,4 +1,5 @@
 /* 책상 위의 색 견본. 왼쪽 위의 주사위 상자에서 주사위 색을, 오른쪽 아래의 천 묶음에서 굴리는 상자의 색을 고름 */
+import {deskShadow} from './desk.js';
 import {createSampleDie} from './dice-mesh.js';
 import {chooseDiceColor, chooseFeltColor} from './look.js';
 import {DICE_COLORS, FELT_COLORS} from './palette.js';
@@ -9,7 +10,6 @@ import {clamp, createCanvas, easeInOut, gradient, lerp, smoothstep} from './util
 
 const DESK = BOX.bottom;
 const PICK_TIME = 260, PICK_RADIUS = 34;
-const shadowColor = new THREE.MeshBasicMaterial({color: '#3d2a1c'});
 const degrees = value => value * Math.PI / 180;
 
 const parts = {ready: false};
@@ -44,7 +44,7 @@ const frosted = opacity => new THREE.MeshStandardMaterial({color: '#bfc6ca', rou
 
 const createCase = () => {
   const {width, height, depth, columns, cell, row, floor, rows} = CASE, group = new THREE.Group(), lid = new THREE.Group();
-  put(group, new THREE.ShapeGeometry(roundRect(width, height, 0.25)), shadowColor, [0.28, -0.34, 0.004]);
+  put(group, new THREE.ShapeGeometry(roundRect(width, height, 0.25)), deskShadow, [0.28, -0.34, 0.004]);
   put(group, plate(width, height, 0.22, floor), matte('#bcc3c8', 0.5), [0, 0, 0], 1);
   const dice = DICE_COLORS.map((color, i) => {
     const mesh = createSampleDie('D6', color);

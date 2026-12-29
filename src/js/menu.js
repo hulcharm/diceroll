@@ -1,5 +1,5 @@
 /* 메뉴 열고 닫기와 메뉴 버튼 */
-import {buildBins} from './bins.js';
+import {buildBins, leaveBins} from './bins.js';
 import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './game.js';
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
@@ -26,6 +26,7 @@ const setMenuOpen = open => {
     buildSamples();
   }
   finishDiceChange();
+  if (!open && view.open) leaveBins();
   view.open = open;
   releaseHeld();
   showBook(null);
