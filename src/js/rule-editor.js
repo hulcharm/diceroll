@@ -9,6 +9,7 @@ import {sidesOf} from './dice-kinds.js';
 import {placeManual, showManual} from './manual.js';
 import {parseRules} from './rules.js';
 import {drawBadge, scoreDice, showScore, sketchDice} from './score.js';
+import {copyText, readCopiedText, ruleFromText, textOfRule} from './rule-share.js';
 import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
 import {$, animate, app, clamp, createCanvas, element, isUp, pixelRatio, prefersReducedMotion, setPressed, smoothstep} from './util.js';
@@ -98,6 +99,7 @@ const openEditor = index => {
   $('rule-list').classList.add('away');
   updateEditorMode();
   editor.scrollTop = 0;
+  noticeUntil = 0;
   textField.setSelectionRange(MAX_LENGTH, MAX_LENGTH);
   placeActions();
   updatePreview();
@@ -265,9 +267,19 @@ const updatePreview = () => {
 /* 틀렸으면 까닭을, 맞으면 커서가 있는 줄을 앱이 어떻게 읽었는지 알려 줌 */
 const updateNote = () => {
   if (errorText) return showNote(errorText);
+  if (performance.now() < noticeUntil) return;
   const line = textField.value.slice(0, textField.selectionStart).split('\n').length;
   const rule = parseRules(textField.value).find(({no}) => no === line);
   showNote(rule && !rule.error && !rule.isCanonical ? `→ ${rule.text}` : '', {soft: true});
+};
+/* 잠깐 알리는 말. 규칙을 고치거나 시간이 지나면 사라짐 */
+const NOTICE_TIME = 4000;
+let noticeUntil = 0;
+const showNotice = text => {
+  if (errorText) return;
+  noticeUntil = performance.now() + NOTICE_TIME;
+  showNote(text, {soft: true});
+  setTimeout(() => { if (isEditorOpen()) updateNote(); }, NOTICE_TIME + 20);
 };
 const showNote = (text, {soft = false} = {}) => {
   const note = $('rule-note');
@@ -405,7 +417,10 @@ addEventListener('pointerdown', event => {
   if (isUp('delete-confirm') && !event.target.closest('#delete-button,#delete-confirm')) askToDelete(false);
 }, true);
 
-textField.oninput = updatePreview;
+textField.oninput = () => {
+  noticeUntil = 0;
+  updatePreview();
+};
 document.addEventListener('selectionchange', () => { if (document.activeElement === textField) updateNote(); });
 nameField.onkeydown = event => {
   if (event.key !== 'Enter') return;
@@ -443,3 +458,43 @@ const toggleTool = (id, onToggle) => {
 };
 toggleTool('keyword-button', () => $('keyword-note').classList.toggle('on'));
 toggleTool('help-button', updateManual);
+
+/* ---------- 복사와 붙여넣기 ---------- */
+const fillEditor = ({name, text}) => {
+  if (name) nameField.value = name.slice(0, nameField.maxLength);
+  textField.value = text.slice(0, MAX_LENGTH);
+  textField.setSelectionRange(MAX_LENGTH, MAX_LENGTH);
+  editor.scrollTop = 0;
+  noticeUntil = 0;
+  updatePreview();
+  sounds.ruleCircled();
+};
+const pasteRule = (received, {isFromApp = false} = {}) => {
+  const rule = ruleFromText(received);
+  fillEditor(rule);
+  showNotice(rule.count > 1 ? '첫 번째 규칙만 붙여넣었습니다' : isFromApp ? '앱에서 복사한 규칙을 붙여넣었습니다' : '붙여넣었습니다');
+};
+keepKeyboard($('copy-button'));
+$('copy-button').onclick = async () => {
+  const text = textField.value.trim();
+  if (!text) return showNote('규칙을 적으십시오');
+  const isShared = await copyText(textOfRule({name: nameField.value.trim(), text}));
+  showNotice(isShared ? '규칙을 복사했습니다' : '앱 안에서만 붙여넣을 수 있게 복사했습니다');
+};
+keepKeyboard($('paste-button'));
+$('paste-button').onclick = async () => {
+  const copied = await readCopiedText();
+  if (!copied || !isEditing()) return;
+  if (copied.text.trim()) return pasteRule(copied.text, copied);
+  const isTouch = matchMedia('(pointer: coarse)').matches;
+  showNotice(copied.isFromApp ? `여기서는 ${isTouch ? '내용 칸을 길게 눌러' : '내용 칸에 Ctrl+V로'} 붙여넣으십시오` : '복사한 텍스트가 없습니다');
+};
+/* 칸에 직접 붙여넣은 텍스트에 [이름]이 있으면 이름과 내용을 나누어 채움 */
+for (const field of [nameField, textField]) {
+  field.addEventListener('paste', event => {
+    const received = event.clipboardData?.getData('text/plain') || '';
+    if (ruleFromText(received).name === null) return;
+    event.preventDefault();
+    pasteRule(received);
+  });
+}
