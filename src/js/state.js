@@ -5,7 +5,7 @@ const STORAGE_KEY = 'dice-app-v1';
 export const MAX_DICE = 20, MAX_RULES = 30;
 export const DEFAULT_RULE = {name: '기본', text: '합 = 모두 합'}; // 다른 규칙을 고르지 않았을 때의 규칙
 
-/* 기록 하나는 {dice: [{kind, value, used}], outputs: [[이름, 값]]}. 규칙 없이 굴렸으면 used와 outputs가 없음 */
+/* 기록 하나는 {dice: [{kind, value, used}], outputs: [[이름, 값]]}. 기본 규칙으로 굴렸으면 used와 outputs가 없음 */
 export const state = {
   counts: Object.fromEntries(KINDS.map(kind => [kind, kind === 'D6' ? 2 : 0])),
   sound: true,
@@ -34,11 +34,17 @@ const unpackRecord = saved => {
   return {dice, outputs: outputs?.map(output => output.map(String))};
 };
 
+/* 예전에는 기본 규칙의 기록에도 used와 outputs가 있었음 */
+const LOG_VERSION = 2;
+const isOldBasicRecord = ({dice, outputs}) => outputs?.length === 1 && outputs[0][0] === '합' && dice.every(die => die.used)
+  && +outputs[0][1] === dice.reduce((sum, die) => sum + die.value, 0);
+const updateRecord = record => isOldBasicRecord(record) ? {dice: record.dice.map(({kind, value}) => ({kind, value}))} : record;
+
 export const save = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       n: state.counts, snd: state.sound, shake: state.shake,
-      log: state.log.map(packRecord), first: state.firstNumber,
+      log: state.log.map(packRecord), first: state.firstNumber, logVersion: LOG_VERSION,
       rules: state.rules, rule: state.selectedRule,
     }));
   } catch { /* 저장을 막아 둔 브라우저에서는 저장하지 않고 씀 */ }
@@ -53,6 +59,7 @@ const load = () => {
   if (typeof saved.snd === 'boolean') state.sound = saved.snd;
   if (typeof saved.shake === 'boolean') state.shake = saved.shake;
   if (Array.isArray(saved.log)) state.log = saved.log.map(unpackRecord).filter(Boolean);
+  if (saved.logVersion !== LOG_VERSION) state.log = state.log.map(updateRecord);
   if (Number.isInteger(saved.first) && saved.first > 0) state.firstNumber = saved.first;
   if (Array.isArray(saved.rules)) {
     state.rules = saved.rules

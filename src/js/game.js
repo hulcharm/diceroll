@@ -8,7 +8,7 @@ import {DiceSim, STEP, TIME_SCALE} from './physics.js';
 import {countsFor, parseRules} from './rules.js';
 import {scoreDice} from './score.js';
 import {sounds} from './sound.js';
-import {DEFAULT_RULE, MAX_DICE, save, state} from './state.js';
+import {MAX_DICE, save, state} from './state.js';
 import {flashAlert, hideResult, isResultShown, showAlert, showResult, status} from './status.js';
 import {camera, canvas, fitTable, measureTable, rack, renderer, scene, updateView, view} from './table.js';
 import {app, clamp, easeInOut, lerp} from './util.js';
@@ -111,11 +111,10 @@ export const roll = (direction, strength) => {
   unspentTime = 0;
   wake();
 };
-/* 고른 규칙, 없으면 기본 규칙. 기본 규칙은 주사위가 하나면 쓰지 않음 */
+/* 고른 규칙. 기본 규칙이면 null이고, 합만 보임 */
 const activeRules = () => {
   const chosen = state.rules[state.selectedRule], rules = chosen ? parseRules(chosen.text) : [];
-  if (rules.length) return rules;
-  return sim.dice.length > 1 ? parseRules(DEFAULT_RULE.text) : null;
+  return rules.length ? rules : null;
 };
 const finishRoll = () => {
   app.classList.remove('clean');

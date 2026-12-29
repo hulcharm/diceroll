@@ -21,7 +21,7 @@ const badgeFontSize = (kind, value) => {
 /* 높은 결과부터. 같으면 면이 많은 주사위부터 */
 const highestFirst = dice => [...dice].sort((a, b) => b.value - a.value || sidesOf(b.kind) - sidesOf(a.kind));
 
-/* 규칙이 있으면 계산에 쓰인 주사위를 앞에 둠. 쓸 주사위만 정한 규칙은 기본 규칙으로 계산함 */
+/* 규칙이 있으면 계산에 쓰인 주사위를 앞에 두고 밑줄을 그음. 모두 쓰였어도 그어, 규칙으로 계산했음을 보임. 쓸 주사위만 정한 규칙은 기본 규칙으로 계산함 */
 export const scoreDice = (dice, rules) => {
   const sorted = highestFirst(dice);
   if (!rules) return {dice: sorted};
@@ -46,12 +46,11 @@ export const sketchDice = (record, number) => {
     return (seed / 2147483647 - 0.5) * size;
   };
   wobble(1); wobble(1);
-  const marksUsed = record.dice.some(die => die.used === false);
   return diceInOrder(record).map(die => ({
     ...die,
     points: BADGES[die.kind].outline.split(' ').map(point => point.split(',').map(x => +x + wobble(1.6))),
     turn: wobble(7),
-    underline: marksUsed && die.used ? [wobble(1.4), wobble(1.6), wobble(1.4)] : null,
+    underline: die.used ? [wobble(1.4), wobble(1.6), wobble(1.4)] : null,
   }));
 };
 
