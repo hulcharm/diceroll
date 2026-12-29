@@ -561,6 +561,7 @@ npm run build
 | `js/dice-kinds.js` | 주사위의 종류 |
 | `js/dice-mesh.js` | 주사위의 겉모습과 숫자 |
 | `js/table.js` | 상자와 카메라 |
+| `js/felt.js` | 펠트의 보풀 무늬 |
 | `js/desk.js` | 탁자와 바닥, 보관함의 그림자 |
 | `js/bins.js` | 보관함 |
 | `js/samples.js` | 색을 고르는 주사위 상자와 천 묶음 |

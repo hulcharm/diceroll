@@ -1,6 +1,7 @@
 /* 책상 위의 색 견본. 왼쪽 위의 주사위 상자에서 주사위 색을, 오른쪽 아래의 천 묶음에서 굴리는 상자의 색을 고름 */
 import {deskShadow} from './desk.js';
 import {createSampleDie} from './dice-mesh.js';
+import {brightened, layFelt} from './felt.js';
 import {chooseDiceColor, chooseFeltColor} from './look.js';
 import {DICE_COLORS, FELT_COLORS} from './palette.js';
 import {sounds} from './sound.js';
@@ -105,10 +106,7 @@ const paintCloth = color => {
   c.fill();
   c.save();
   c.clip();
-  c.fillStyle = 'rgba(0,0,0,.035)';
-  for (let y = 0; y < height; y += 5) c.fillRect(0, y, width, 2);
-  c.fillStyle = 'rgba(255,255,255,.03)';
-  for (let x = 0; x < width; x += 5) c.fillRect(x, 0, 2, height);
+  layFelt(c, width, height, scale);
   c.fillStyle = gradient(c, [0, height, width, 0], [[0, 'rgba(0,0,0,.05)'], [1, 'rgba(255,255,255,.05)']]);
   c.fillRect(0, 0, width, height);
   c.restore();
@@ -172,7 +170,7 @@ const createRing = () => {
 const createCloths = () => {
   const group = new THREE.Group(), ring = createRing(), shadowPlane = createClothPlane(1, 1), shadowMap = paintClothShadow();
   const cloths = FELT_COLORS.map(({id, floor}, i) => {
-    const material = new THREE.MeshBasicMaterial({map: paintCloth(floor), side: THREE.DoubleSide, transparent: true, alphaTest: 0.25});
+    const material = new THREE.MeshBasicMaterial({map: paintCloth(`#${brightened(floor).getHexString()}`), side: THREE.DoubleSide, transparent: true, alphaTest: 0.25});
     const mesh = put(group, createClothShape(i), material, [0, 0, 0]);
     const shade = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false});
     return {id, mesh, shadow: put(mesh, shadowPlane, shade, [0.05, -0.08, -CLOTH.gap / 2]), bent: 0, parted: 0};
