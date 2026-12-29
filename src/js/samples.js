@@ -5,7 +5,7 @@ import {DICE_COLORS, FELT_COLORS} from './palette.js';
 import {sounds} from './sound.js';
 import {state} from './state.js';
 import {BOX, camera, canvas, matte, measurePulledBack, measureTable, pixelsToUnits, scene, toScreen, traceRoundRect, view} from './table.js';
-import {clamp, createCanvas, easeInOut, gradient, lerp} from './util.js';
+import {clamp, createCanvas, easeInOut, gradient, lerp, smoothstep} from './util.js';
 
 const DESK = BOX.bottom;
 const PICK_TIME = 260, PICK_RADIUS = 34;
@@ -71,17 +71,25 @@ const createCase = () => {
   return {group, lid, dice, progress: 0};
 };
 
-/* ---------- 천 묶음: 가장자리를 톱니로 자른 천을 고리에 꿴 것. 누르면 들어 올려 펼침 ---------- */
-const CLOTH = {width: 2.6, height: 4.5, padding: 0.24, hole: 0.46}; // hole: 아래 가장자리에서 구멍까지
-const SPREAD_TIME = 620;
-const HELD = {distance: 13, pixels: 35, right: 90, bottom: 216}; // 들었을 때: 길이 1이 35px. 고리는 화면 가장자리에서 이만큼 안쪽
-const FAN = [79, 58, 39, 18, -1, -20], STACK = [5, -4, 3, -2, 3.5, 0]; // 맨 아래 장부터의 각도
-const SWING = 100; // 접을 때 고른 천 위의 장들이 돌아 나가는 각도
+/* ---------- 천 묶음: 가장자리를 톱니로 자른 천의 모서리를 고리에 꿴 것. 누르면 들어 올려 펼침 ----------
+   원점은 천들이 모여 있는 고리 위의 한 점. 천의 구멍은 고리를 따라서만 움직이고, 앞뒤는 깊이로 가려짐 */
+const CLOTH = {width: 2.6, height: 4.5, padding: 0.24, hole: 0.46, holeRadius: 0.17, gap: 0.016}; // hole: 구멍에서 두 가장자리까지
+const RING = {radius: 0.64, wire: 0.055}; // 지름이 구멍에서 천의 모서리까지보다 길어야 고리가 천을 뚫지 않음
+const LYING = {lean: 27, heading: -38}, HANGING = {lean: 58, heading: 0}; // lean: 고리가 선 각도, heading: 고리가 늘어진 방향
+const SPREAD_TIME = 560;
+const TURN_TIME = 520, TURN_STAGGER = 95; // 천 한 장이 고리를 한 바퀴 도는 시간과, 다음 장이 따라 도는 간격
+const HELD = {distance: 13, pixels: 35, right: 112, bottom: 216}; // 들었을 때: 길이 1이 35px. 구멍은 화면 가장자리에서 이만큼 안쪽
+const FAN = [84, 64, 45, 27, 9, -9], STACK = [4, -3, 2.5, -2, 3, 0]; // 맨 아래 장부터의 각도
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 const paintCloth = color => {
   const scale = 100, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale, tooth = 9;
   const [image, c] = createCanvas(width + 2 * pad, height + 2 * pad, 1);
   const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+  c.fillStyle = color; // 가장자리를 부드럽게 줄일 때 섞이는 색
+  c.globalAlpha = 0.004;
+  c.fillRect(0, 0, image.width, image.height);
+  c.globalAlpha = 1;
   c.translate(pad, pad);
   c.beginPath();
   corners.forEach(([x, y], i) => {
@@ -93,10 +101,7 @@ const paintCloth = color => {
     }
   });
   c.closePath();
-  c.save();
-  Object.assign(c, {shadowColor: 'rgba(20,8,3,.8)', shadowBlur: 16, shadowOffsetX: 4, shadowOffsetY: 7, fillStyle: color});
   c.fill();
-  c.restore();
   c.save();
   c.clip();
   c.fillStyle = 'rgba(0,0,0,.035)';
@@ -106,64 +111,146 @@ const paintCloth = color => {
   c.fillStyle = gradient(c, [0, height, width, 0], [[0, 'rgba(0,0,0,.05)'], [1, 'rgba(255,255,255,.05)']]);
   c.fillRect(0, 0, width, height);
   c.restore();
-  const disc = (radius, fill) => {
+  /* 쇠 테를 두른 구멍 */
+  const x = CLOTH.hole * scale, y = height - x, inner = CLOTH.holeRadius * scale, outer = inner * 1.75;
+  const disc = radius => {
     c.beginPath();
-    c.arc(width / 2, height - CLOTH.hole * scale, radius, 0, 2 * Math.PI);
-    c.fillStyle = fill;
+    c.arc(x, y, radius, 0, 2 * Math.PI);
     c.fill();
   };
-  disc(26, '#7d8286');
-  disc(24, '#b9bdc1');
-  disc(14, '#2b1c14');
+  c.save();
+  Object.assign(c, {shadowColor: 'rgba(0,0,0,.55)', shadowBlur: 5, shadowOffsetX: 1, shadowOffsetY: 2});
+  c.fillStyle = gradient(c, [x - outer, y - outer, x + outer, y + outer], [[0.1, '#f7f8f9'], [0.45, '#b4b9bd'], [0.9, '#767c81']]);
+  disc(outer);
+  c.restore();
+  c.fillStyle = gradient(c, [x - inner, y - inner, x + inner, y + inner], [[0, '#6e7479'], [0.6, '#c3c8cb'], [1, '#f2f4f5']]);
+  disc(inner * 1.22);
+  c.globalCompositeOperation = 'destination-out';
+  disc(inner);
   const map = new THREE.CanvasTexture(image);
   map.anisotropy = 8;
   return map;
 };
-/* 원점이 구멍. 반듯하지 않게 살짝 물결침 */
-const createClothShape = i => {
+const paintClothShadow = () => {
+  const scale = 40, pad = CLOTH.padding * scale, width = CLOTH.width * scale, height = CLOTH.height * scale, away = 1000;
+  const [image, c] = createCanvas(width + 2 * pad, height + 2 * pad, 1);
+  Object.assign(c, {shadowColor: 'rgba(20,8,3,.75)', shadowBlur: 9, shadowOffsetX: away});
+  c.fillRect(pad - away, pad, width, height);
+  return new THREE.CanvasTexture(image);
+};
+/* 둥근 쇠에 비치는 밝기 */
+const paintMetal = () => {
+  const [image, c] = createCanvas(128, 128, 1);
+  c.fillStyle = gradient(c, [20, 0, 100, 128], [[0, '#fff'], [0.24, '#e9ecee'], [0.42, '#a3a9ae'], [0.58, '#5f666b'], [0.7, '#8d9398'], [0.86, '#cfd4d7'], [1, '#6a7075']]);
+  c.fillRect(0, 0, 128, 128);
+  return new THREE.MeshMatcapMaterial({matcap: new THREE.CanvasTexture(image)});
+};
+/* 원점이 구멍 */
+const createClothPlane = (columns, rows) => {
   const {width, height, padding, hole} = CLOTH;
-  const geometry = new THREE.PlaneGeometry(width + 2 * padding, height + 2 * padding, 16, 24).translate(0, height / 2 - hole, 0);
-  const {position} = geometry.attributes;
+  return new THREE.PlaneGeometry(width + 2 * padding, height + 2 * padding, columns, rows).translate(width / 2 - hole, height / 2 - hole, 0);
+};
+/* 반듯하지 않게 살짝 물결침 */
+const createClothShape = i => {
+  const geometry = createClothPlane(16, 24), {position} = geometry.attributes;
   for (let k = 0; k < position.count; k++) {
-    const x = position.getX(k), y = position.getY(k), far = Math.max(0, y) / height;
+    const x = position.getX(k), y = position.getY(k), far = Math.max(0, y) / CLOTH.height;
     position.setXY(k, x + Math.sin(far * 4 + i * 1.7) * 0.1 * far, y + Math.sin(x * 1.6 + i * 2.1) * 0.09 * far);
   }
   return geometry;
 };
+const createRing = () => {
+  const ring = new THREE.Group(), metal = paintMetal(), {radius, wire} = RING;
+  put(ring, new THREE.TorusGeometry(radius, wire, 14, 72), metal, [0, 0, 0]);
+  for (const [angle, length] of [[-0.62, 0.17], [2.52, 0.1]]) { // 여닫는 경첩과 이음매
+    const joint = put(ring, new THREE.CylinderGeometry(wire * 1.45, wire * 1.45, length, 16), metal, [Math.cos(angle) * radius, Math.sin(angle) * radius, 0]);
+    joint.rotation.z = angle;
+  }
+  return ring;
+};
 const createCloths = () => {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), ring = createRing(), shadowPlane = createClothPlane(1, 1), shadowMap = paintClothShadow();
   const cloths = FELT_COLORS.map(({id, floor}, i) => {
-    const material = new THREE.MeshBasicMaterial({map: paintCloth(floor), transparent: true, depthWrite: false});
-    return {id, mesh: put(group, createClothShape(i), material, [0, 0, 0]), picked: 1};
+    const material = new THREE.MeshBasicMaterial({map: paintCloth(floor), side: THREE.DoubleSide, transparent: true, alphaTest: 0.25});
+    const mesh = put(group, createClothShape(i), material, [0, 0, 0]);
+    const shade = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false});
+    return {id, mesh, shadow: put(mesh, shadowPlane, shade, [0.05, -0.08, -CLOTH.gap / 2]), bent: 0, picked: 1};
   });
-  const metal = new THREE.MeshStandardMaterial({color: '#cfd3d6', roughness: 0.25, metalness: 0.3, transparent: true});
-  put(group, new THREE.TorusGeometry(0.62, 0.07, 10, 48), metal, [0, -0.62, 0.1], 40);
-  return {group, cloths, progress: 0, order: orderFrom(state.feltColor), nextOrder: null,
+  group.add(ring);
+  /* order: 맨 아래부터 쌓인 차례. next: 바꾸려는 차례. turned: 바꾸기 시작한 뒤의 시간(ms) */
+  return {group, ring, cloths, progress: 0, order: orderFrom(state.feltColor), next: null, turned: 0,
     rest: new THREE.Vector3(), restTurn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.06)),
     held: new THREE.Vector3(), heldTurn: new THREE.Quaternion(), heldScale: 1};
 };
-/* 맨 아래부터 쌓인 차례. 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴 */
+/* 고리에 꿴 것이라 순서는 돌기만 하고, id가 맨 위에 옴 */
 const orderFrom = id => {
   const count = FELT_COLORS.length, top = FELT_COLORS.findIndex(color => color.id === id);
   return FELT_COLORS.map((_, i) => (top + 1 + i) % count);
 };
-const angleAt = (angles, i) => angles[Math.round(i * (angles.length - 1) / Math.max(1, FELT_COLORS.length - 1))];
+const angleAt = (angles, slot) => {
+  const at = slot * (angles.length - 1) / Math.max(1, FELT_COLORS.length - 1), low = Math.min(angles.length - 2, Math.floor(at));
+  return lerp(angles[low], angles[low + 1], at - low);
+};
+/* 고른 천 위에 있어 고리를 돌아 밑으로 가야 하는 장수 */
+const turnCount = ({order, next}) => next ? order.length - 1 - order.indexOf(next[next.length - 1]) : 0;
+const turnDuration = cloths => TURN_TIME + (turnCount(cloths) - 1) * TURN_STAGGER;
 
+/* 도는 동안 끝자락이 뒤처지게 휨 */
+const bend = (cloth, amount) => {
+  if (cloth.bent === amount) return;
+  cloth.bent = amount;
+  const {position} = cloth.mesh.geometry.attributes;
+  for (let k = 0; k < position.count; k++) position.setZ(k, -amount * (Math.max(0, position.getY(k)) / CLOTH.height) ** 2);
+  position.needsUpdate = true;
+};
 const placeCloths = () => {
-  const {group, cloths, progress, order, nextOrder, rest, restTurn, held, heldTurn, heldScale} = parts.cloths;
-  const t = easeInOut(progress), isTurned = nextOrder && progress < 0.5, stack = isTurned ? nextOrder : order;
+  const {group, ring, cloths, progress, order, next, turned, rest, restTurn, held, heldTurn, heldScale} = parts.cloths;
+  const t = easeInOut(progress), count = turnCount(parts.cloths), last = cloths.length - 1;
   group.position.copy(rest).lerp(held, t);
   group.quaternion.copy(restTurn).slerp(heldTurn, t);
   group.scale.setScalar(lerp(1, heldScale, t));
-  const top = nextOrder ? order.indexOf(nextOrder[nextOrder.length - 1]) : cloths.length; // 고른 천이 있던 자리
+
+  /* 고리: 원점에서 up의 반대쪽으로 늘어지고, along 쪽 절반은 천 위로, 나머지 절반은 천 밑으로 지나감 */
+  const lean = degrees(lerp(LYING.lean, HANGING.lean, t)), heading = degrees(lerp(LYING.heading, HANGING.heading, t));
+  const along = new THREE.Vector3(Math.cos(lean), 0, Math.sin(lean)).applyAxisAngle(Z_AXIS, heading);
+  const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(Z_AXIS, heading), axis = up.clone().cross(along);
+  const middle = CLOTH.gap * last / 2; // 쌓인 천의 가운데 높이
+  ring.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, along.clone().cross(up)));
+  ring.position.copy(up).multiplyScalar(-RING.radius);
+
+  const spin = new THREE.Quaternion(), settled = next ? easeInOut(turned / turnDuration(parts.cloths)) : 0;
   cloths.forEach((cloth, i) => {
-    const from = order.indexOf(i), to = (nextOrder || order).indexOf(i), {mesh, picked} = cloth;
-    const swing = from > top ? SWING * Math.sin(Math.PI * progress) : 0;
-    const angle = degrees(lerp(angleAt(STACK, to), angleAt(FAN, from), t) - swing), push = 0.16 * Math.sin(Math.PI * picked);
-    mesh.rotation.z = angle;
-    mesh.position.set(-Math.sin(angle) * push, Math.cos(angle) * push, 0.02 + stack.indexOf(i) * 0.012);
-    mesh.renderOrder = 20 + stack.indexOf(i);
+    const {mesh, shadow, picked} = cloth, from = order.indexOf(i), to = (next || order).indexOf(i), isTurning = from > last - count;
+    const part = isTurning ? clamp((turned - (last - from) * TURN_STAGGER) / TURN_TIME, 0, 1) : 0;
+    const around = 2 * Math.PI * easeInOut(part), slot = lerp(from, to, isTurning ? smoothstep(part) : settled);
+    const angle = angleAt(STACK, slot) * (1 - t) + angleAt(FAN, slot) * t + 5 * Math.sin(Math.PI * picked);
+    spin.setFromAxisAngle(axis, around);
+    mesh.quaternion.setFromAxisAngle(Z_AXIS, degrees(angle)).premultiply(spin);
+    mesh.position.copy(up).multiplyScalar(RING.radius).applyQuaternion(spin).addScaledVector(up, -RING.radius)
+      .addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(spin), slot * CLOTH.gap - middle);
+    mesh.renderOrder = !isTurning ? 60 + from * 2 : part < 0.5 ? 80 + from * 2 : 40 + to * 2; // 그리는 차례는 밑에 있는 것부터
+    shadow.renderOrder = mesh.renderOrder - 1;
+    const facing = Math.abs(Math.cos(around));
+    shadow.material.opacity = facing ** 6;
+    mesh.material.color.setScalar(0.72 + 0.28 * facing);
+    bend(cloth, 1.1 * Math.sin(Math.PI * part) ** 2);
   });
+};
+/* 아직 움직이는 중이면 true */
+const moveCloths = elapsed => {
+  const {cloths} = parts, isLeaving = !view.open; // 메뉴를 닫는 중에는 돌리지 않고, 보이지 않게 된 다음 순서만 바꿈
+  if (opened !== 'cloths' && !cloths.next && cloths.cloths[cloths.order[cloths.order.length - 1]].id !== state.feltColor) {
+    cloths.next = orderFrom(state.feltColor);
+  }
+  const isTurning = cloths.next && (cloths.turned > 0 || !isLeaving);
+  const mustWait = isTurning && opened !== 'cloths' && cloths.turned < turnDuration(cloths) * 0.62;
+  if (isTurning) cloths.turned += elapsed;
+  if (isTurning ? cloths.turned >= turnDuration(cloths) : cloths.next && !view.progress) {
+    Object.assign(cloths, {order: cloths.next, next: null, turned: 0});
+  }
+  if (!mustWait || isLeaving) cloths.progress = clamp(cloths.progress + (opened === 'cloths' ? elapsed : -elapsed) / SPREAD_TIME, 0, 1);
+  if (isLeaving) cloths.progress = Math.min(cloths.progress, view.progress);
+  return !!cloths.next || cloths.progress !== (opened === 'cloths' ? 1 : 0);
 };
 
 /* ---------- 자리 ---------- */
@@ -171,10 +258,11 @@ export const fitSamples = () => {
   if (!parts.ready) return;
   const {width, height} = measureTable(), x = width / 2 + BOX.rim / 2, y = height / 2;
   const room = clamp((width / height - 0.6) / 1.2, 0, 1); // 넓은 화면에서는 더 떼어 놓음
-  parts.case.group.position.set(-x - lerp(1.6, 3, room) - CASE.width / 2, y - lerp(2.5, 3.7, room), DESK);
+  const gap = lerp(1.6, 3, room);
+  parts.case.group.position.set(-x - gap - CASE.width / 2, y - lerp(2.5, 3.7, room), DESK);
   parts.case.group.updateMatrixWorld(true);
   const {rest, held, heldTurn} = parts.cloths;
-  rest.set(x + lerp(0.75, 2.2, room) + CLOTH.width / 2, -y + 1.97, DESK);
+  rest.set(x + gap + CLOTH.hole, -y + 1.97, DESK);
   measurePulledBack(() => {
     const {clientWidth, clientHeight} = canvas, unit = pixelsToUnits(HELD.distance);
     /* 주사위가 모두 화면에 들어올 만큼만 옮김 */
@@ -204,20 +292,20 @@ export const openSample = name => {
   if (name === opened) return;
   if (opened) closeSample();
   opened = name;
-  if (name === 'cloths') {
-    const {cloths} = parts;
-    if (cloths.nextOrder && cloths.progress < 0.5) cloths.order = cloths.nextOrder;
-    cloths.nextOrder = null;
-    sounds.clothSpread();
-  } else sounds.caseOpened();
+  if (name === 'cloths') sounds.clothSpread();
+  else sounds.caseOpened();
 };
 export const closeSample = () => {
-  if (opened === 'cloths') {
-    const {cloths} = parts, next = orderFrom(state.feltColor);
-    if (next.some((index, i) => index !== cloths.order[i])) cloths.nextOrder = next;
-    sounds.clothSpread();
-  }
+  if (opened === 'cloths') sounds.clothSpread();
   opened = null;
+};
+/* 접힌 천 묶음은 휴대폰에서 가장자리만 보이므로, 고리와 둘레까지 누를 수 있게 함 */
+const isNearPack = (x, y) => {
+  const {hole, width, height} = CLOTH, {group} = parts.cloths, near = 10;
+  const corners = [[-2 * RING.radius, -2 * RING.radius], [width - hole, -hole], [-hole, height - hole], [width - hole, height - hole]]
+    .map(([cornerX, cornerY]) => toScreen(group.localToWorld(new THREE.Vector3(cornerX, cornerY, 0)), canvas.clientWidth, canvas.clientHeight));
+  const xs = corners.map(corner => corner.x), ys = corners.map(corner => corner.y);
+  return x > Math.min(...xs) - near && x < Math.max(...xs) + near && y > Math.min(...ys) - near && y < Math.max(...ys) + near;
 };
 /* 화면의 (x, y)에 있는 것. {name: 'case' | 'cloths', id: 열려 있을 때 그 자리의 색} */
 export const sampleAt = (x, y, raycaster) => {
@@ -228,6 +316,7 @@ export const sampleAt = (x, y, raycaster) => {
     const top = hits.reduce((a, b) => b.object.renderOrder > a.object.renderOrder ? b : a).object;
     return {name: 'cloths', id: opened === 'cloths' ? parts.cloths.cloths.find(({mesh}) => mesh === top).id : null};
   }
+  if (opened !== 'cloths' && isNearPack(x, y)) return {name: 'cloths', id: null};
   if (!raycaster.intersectObject(parts.case.group, true).length) return null;
   if (opened !== 'case') return {name: 'case', id: null};
   let id = null, nearest = PICK_RADIUS;
@@ -263,16 +352,13 @@ export const moveSamples = elapsed => {
   const wasOpen = box.progress > 0;
   approach(box, opened === 'case' ? 1 : 0, LID_TIME);
   if (wasOpen && !box.progress) sounds.lidClosed();
-  approach(cloths, opened === 'cloths' ? 1 : 0, SPREAD_TIME);
-  if (!cloths.progress && cloths.nextOrder) {
-    cloths.order = cloths.nextOrder;
-    cloths.nextOrder = null;
-  }
+  moving = moveCloths(elapsed) || moving;
   for (const sample of [...box.dice, ...cloths.cloths]) {
     if (sample.picked === 1) continue;
     sample.picked = Math.min(1, sample.picked + elapsed / PICK_TIME);
     moving = true;
   }
+  if (!group.visible) return moving;
   const t = easeInOut(box.progress);
   box.lid.rotation.y = -LID_ANGLE * t;
   view.pan = pan * t;
