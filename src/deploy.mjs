@@ -20,9 +20,9 @@ if (!command && branch !== 'main' && !TRIAL.test(branch)) stop(`main이나 try/�
 if (!command && git('status', '--porcelain')) stop('커밋하지 않은 변경이 있습니다. 먼저 커밋하십시오');
 
 const folder = mkdtempSync(join(tmpdir(), 'pages-')), inPages = (...args) => git('-C', folder, ...args);
-git('fetch', '--quiet', 'origin');
 const exists = !!git('ls-remote', '--heads', 'origin', PAGES);
-git('worktree', 'add', '--quiet', '--detach', folder, exists ? `origin/${PAGES}` : 'HEAD');
+if (exists) git('fetch', '--quiet', 'origin', PAGES);
+git('worktree', 'add', '--quiet', '--detach', folder, exists ? 'FETCH_HEAD' : 'HEAD');
 try {
   if (!exists) {
     inPages('checkout', '--quiet', '--orphan', `new-${PAGES}`);
