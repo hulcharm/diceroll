@@ -56,8 +56,7 @@ onFrame(elapsed => {
   moveHop(elapsed);
   const heldMoving = moveHeld(elapsed), stopped = moveDice(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed), notesMoving = moveNotes(elapsed);
-  const isBusy = isUp('log-book') || isUp('rule-book') || openedSample(); // 읽거나 고르는 동안에는 시야를 가만히 둠
-  const {isMoving: tiltMoving, hasLightMoved} = moveTilt(elapsed, easeInOut(view.progress), view.open && !isBusy);
+  const {isMoving: tiltMoving, hasLightMoved} = moveTilt(elapsed, easeInOut(view.progress), howFarToLook());
   if (hasLightMoved) followSunlight();
   updateView();
   const binsMoving = floatBins(elapsed);
@@ -75,6 +74,13 @@ const moveView = elapsed => {
   if (view.progress === target) return false;
   view.progress = clamp(view.progress + (view.open ? elapsed / OPEN_TIME : -elapsed / CLOSE_TIME), 0, 1);
   return view.progress !== target;
+};
+
+/* 휴대폰을 기울일 때 시야가 움직이는 정도(0..1). 견본을 고르는 동안에는 조금만 움직이고, 노트를 읽는 동안에는 가만히 둠 */
+const LOOK_AT_SAMPLES = 0.15;
+const howFarToLook = () => {
+  if (!view.open || isUp('log-book') || isUp('rule-book')) return 0;
+  return openedSample() ? LOOK_AT_SAMPLES : 1;
 };
 
 /* ---------- 색이 바뀔 때의 뜀 ---------- */

@@ -19,7 +19,7 @@ export const roomTurn = new THREE.Matrix3(); // 처음 자세에서 본 방을 �
 export const sway = {x: 0, y: 0}; // 고개를 오른쪽과 위쪽으로 돌린 각도
 
 let up = null, posture = null; // 중력의 반대쪽: 지금과, 광원의 기준
-const look = {up: null, steady: null, posture: null, rest: null, stillTime: 0, isOn: false, menu: 0}; // 시야: 떨림을 거른 지금, 여유를 뺀 지금, 기준, 가만히 있는지 볼 기준
+const look = {up: null, steady: null, posture: null, rest: null, stillTime: 0, menu: 0, reach: 0}; // 시야: 떨림을 거른 지금, 여유를 뺀 지금, 기준, 가만히 있는지 볼 기준, 움직이는 정도
 let lastRead = 0, lastShaken = -Infinity, awayTime = 0, isAdjusting = false;
 const room = new THREE.Quaternion(), target = new THREE.Quaternion(), matrix = new THREE.Matrix4(), IDENTITY = new THREE.Quaternion();
 const tilt = {onChange: () => {}};
@@ -42,11 +42,11 @@ const startLook = () => {
   look.stillTime = 0;
 };
 const swayTarget = () => {
-  if (!look.isOn || !look.up || prefersReducedMotion()) return {x: 0, y: 0};
+  if (!look.reach || !look.up || prefersReducedMotion()) return {x: 0, y: 0};
   /* 오른쪽을 들어 올리면 화면은 오른쪽을, 위쪽을 들어 올리면 위쪽을 향함 */
   const facing = vec(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(look.posture, look.steady));
   const angle = Math.acos(clamp(facing.z, -1, 1)), across = Math.hypot(facing.x, facing.y) || 1;
-  const limited = (part, most) => most * Math.tanh(part / across * angle * SWAY.gain / most);
+  const limited = (part, most) => look.reach * most * Math.tanh(part / across * angle * SWAY.gain / most);
   return {x: limited(facing.x, SWAY.aside), y: limited(facing.y, SWAY.upright)};
 };
 
@@ -70,7 +70,7 @@ export const readTilt = (gravity, shaking) => {
     if (away < RADIAN) isAdjusting = false;
   }
   target.setFromUnitVectors(posture, up);
-  if (look.isOn) {
+  if (look.reach) {
     if (look.up) readLook(elapsed); else startLook();
   }
   const {x, y} = swayTarget(), hasTurned = Math.hypot(x - shown.sway.x, y - shown.sway.y) > SWAY.step;
@@ -90,10 +90,10 @@ export const forgetTilt = () => {
   tilt.onChange();
 };
 
-/* 한 프레임만큼 따라감. menu는 메뉴가 열린 정도(0..1)로, 열수록 빛은 책상의 햇빛과 같아짐. isLooking이면 시야를 움직임 */
-export const moveTilt = (elapsed, menu, isLooking) => {
-  if (!isLooking) look.up = null; // 다시 볼 때는 그때의 자세가 기준
-  Object.assign(look, {menu, isOn: isLooking});
+/* 한 프레임만큼 따라감. menu는 메뉴가 열린 정도(0..1)로, 열수록 빛은 책상의 햇빛과 같아짐. reach는 시야를 움직이는 정도(0..1) */
+export const moveTilt = (elapsed, menu, reach) => {
+  if (!reach) look.up = null; // 다시 볼 때는 그때의 자세가 기준
+  Object.assign(look, {menu, reach});
   const share = approach(elapsed, EASING), wanted = swayTarget();
   const swayLeft = Math.hypot(wanted.x - sway.x, wanted.y - sway.y), swayMoving = swayLeft > 2e-4;
   sway.x = swayMoving ? sway.x + (wanted.x - sway.x) * share : wanted.x;

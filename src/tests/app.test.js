@@ -119,6 +119,33 @@ appTest('흔들어서 굴림', {saved: {n: {...NONE, D6: 2}, shake: true}}, asyn
   })));
   assert.equal(await app.page.evaluate(() => T.sim.moving), true);
 });
+appTest('휴대폰을 기울이면 메뉴에서는 시야가 움직이고, 꾸미기에서는 조금만, 노트를 읽을 때는 움직이지 않음', {saved: {n: {...NONE, D6: 1}}}, async app => {
+  const tilt = async (degrees, time) => {
+    for (let passed = 0; passed < time; passed += 16) {
+      await app.page.evaluate(angle => dispatchEvent(new DeviceMotionEvent('devicemotion', {
+        acceleration: {x: 0, y: 0, z: 0}, accelerationIncludingGravity: {x: 9.8 * Math.sin(angle), y: 0, z: 9.8 * Math.cos(angle)},
+      })), degrees * Math.PI / 180);
+      await app.pass(16);
+    }
+  };
+  const howFar = async () => { // 30° 기울일 때 주사위가 화면에서 옮겨지는 거리(px)
+    await tilt(0, 600);
+    const [before] = await app.spotOf(0);
+    await tilt(30, 1000);
+    const [after] = await app.spotOf(0);
+    await tilt(0, 600);
+    return Math.abs(after - before);
+  };
+  await app.tap('#menu-toggle');
+  await app.tap('#shake-button');
+  const inMenu = await howFar();
+  await app.tap('#decorate-button');
+  const atSamples = await howFar();
+  await app.tap('#log-button');
+  assert.ok(inMenu > 60, `메뉴 ${inMenu}`);
+  assert.ok(atSamples > 5 && atSamples < inMenu * 0.25, `꾸미기 ${atSamples}`);
+  assert.ok(await howFar() < 0.5);
+});
 appTest('야찌: 고정하고 다시 굴려 기회를 다 씀', {saved: {n: {...NONE, D6: 5}, rules: [YAHTZEE], rule: 0}}, async app => {
   assert.equal((await app.read()).chances, 3);
   let seen = await rollUntilCounted(app);
