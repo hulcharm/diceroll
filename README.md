@@ -656,6 +656,18 @@ npm run build
 | `js/util.js` | 여러 곳에서 쓰는 도구 |
 | `tests/` | 시험 |
 
+### 브랜치와 배포
+
+| 브랜치 | 담는 것 | 주소 |
+|---|---|---|
+| `main` | 앱의 소스 | `hulcharm.github.io/diceroll/` |
+| `try/이름` | 시안 하나의 소스. 채택하면 `main`에 병합합니다. | `hulcharm.github.io/diceroll/try/이름/` |
+| `gh-pages` | 위의 브랜치들을 빌드한 `index.html`만 모은 것. GitHub Pages가 이 브랜치를 내보냅니다. | |
+
+`src` 폴더에서 `npm run deploy`를 실행하면 지금 브랜치를 빌드해 `gh-pages`의 알맞은 자리에 넣고 올립니다. `npm run deploy -- 삭제 try/이름`은 시안을 내립니다. `gh-pages`는 직접 고치지 않습니다.
+
+시안은 기록과 규칙을 앱과 다른 곳에 저장하므로, 시안을 써도 앱의 기록이 바뀌지 않습니다.
+
 ### 시험
 
 `src` 폴더에서 실행합니다.

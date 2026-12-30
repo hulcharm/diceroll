@@ -2,7 +2,9 @@
 import {KINDS, sidesOf} from './dice-kinds.js';
 import {CLOTHS, DICE_STYLES, choiceOf} from './palette.js';
 
-const STORAGE_KEY = 'dice-app-v1';
+/* 시안은 앱과 같은 사이트의 try/이름/에서 열리므로, 앱의 기록과 섞이지 않게 저장하는 곳을 나눔 */
+const trial = /\/try\/([^/]+)\//.exec(location.pathname)?.[1];
+const STORAGE_KEY = `dice-app-v1${trial ? `/${trial}` : ''}`;
 export const MAX_DICE = 20, MAX_RULES = 30;
 export const DEFAULT_RULE = {name: '기본', text: '합 = 모두 합'}; // 다른 규칙을 고르지 않았을 때의 규칙
 

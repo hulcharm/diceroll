@@ -30,3 +30,14 @@ test('망가진 값은 버리고 처음 값을 씀', async () => {
   assert.equal(state.counts.D6, 2);
   assert.deepEqual([state.log.length, state.rules.length, state.selectedRule, state.diceStyle], [0, 1, -1, 'ivory']);
 });
+test('시안은 앱과 다른 곳에 저장함', async () => {
+  const app = await openWith({n: {D6: 5}});
+  location.pathname = '/diceroll/try/hold-button/';
+  const trial = await import(`../js/state.js?${++loads}`);
+  assert.equal(trial.state.counts.D6, 2);
+  trial.state.counts.D6 = 9;
+  trial.save();
+  location.pathname = '/diceroll/';
+  const again = await import(`../js/state.js?${++loads}`);
+  assert.deepEqual([app.state.counts.D6, again.state.counts.D6], [5, 5]);
+});

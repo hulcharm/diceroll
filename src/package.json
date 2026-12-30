@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "deploy": "node deploy.mjs",
     "test": "node --test tests/rules.test.js tests/state.test.js tests/hold-place.test.js tests/physics.test.js",
     "test:app": "node --test tests/app.test.js",
     "compare": "node tests/compare.js"

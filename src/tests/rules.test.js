@@ -13,7 +13,7 @@ const outputs = (text, dice = DICE) => scoreDice(dice, parseRules(text)).outputs
 const errorOf = text => parseRules(text).find(rule => rule.error)?.error;
 
 /* README.md의 표는 | 적은 것 | 앱이 읽은 뜻 | ... | 이거나 | 규칙 | ... | **출력** | */
-const README = readFileSync(new URL('../../README.md', import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('|'))
+const README = readFileSync(new URL('../../README.md', import.meta.url), 'utf8').split('\n## 코드\n')[0].split('\n').filter(line => line.startsWith('|'))
   .map(line => line.split('|').slice(1, -1).map(cell => cell.trim()));
 const inCode = cell => /^`([^`]+)`$/.exec(cell)?.[1];
 

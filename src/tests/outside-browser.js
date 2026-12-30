@@ -5,5 +5,6 @@ const stored = new Map();
 Object.assign(globalThis, {
   THREE,
   document: {getElementById: () => null},
+  location: {pathname: '/diceroll/'},
   localStorage: {getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value)},
 });
