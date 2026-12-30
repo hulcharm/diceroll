@@ -4,6 +4,7 @@ import {fitDesk} from './desk.js';
 import {KINDS} from './dice-kinds.js';
 import {createRollingDie} from './dice-mesh.js';
 import {random, vec} from './geometry.js';
+import {afterRoll, beforeRoll, canRoll, dropHeld, gatherHeld, hold, moveHeld, restartHold} from './hold.js';
 import {addRecord, nextNumber} from './log-book.js';
 import {fitNotes, moveNotes, noteChanged} from './notes.js';
 import {DiceSim, STEP, TIME_SCALE} from './physics.js';
@@ -42,7 +43,7 @@ const render = () => {
     renderer.shadowMap.needsUpdate = true;
     const hop = HOP_HEIGHT * Math.sin(Math.PI * hopped);
     for (const die of sim.dice) {
-      if (die.flying) continue;
+      if (die.flying || die.hold) continue;
       const {x, y, z} = die.body.translation();
       die.mesh.position.set(x, y, z + hop);
       die.mesh.quaternion.copy(sim.rotationOf(die));
@@ -64,6 +65,10 @@ export const resizeTable = () => {
   render();
 };
 
+export const refreshDice = () => {
+  diceMoved = true;
+  wake();
+};
 let request = 0, lastFrame = 0;
 export const wake = () => {
   if (request) return;
@@ -76,6 +81,7 @@ const drawFrame = now => {
   lastFrame = now;
   if (rolling || settling || flights.length || hopped < 1) diceMoved = true;
   moveHop(elapsed);
+  const heldMoving = moveHeld(elapsed);
   const stopped = (rolling || settling) && stepPhysics(elapsed);
   const viewMoving = moveView(elapsed), lidsMoving = moveLids(elapsed), samplesMoving = moveSamples(elapsed), notesMoving = moveNotes(elapsed);
   const isBusy = isUp('log-book') || isUp('rule-book') || openedSample(); // 읽거나 고르는 동안에는 시야를 가만히 둠
@@ -92,7 +98,7 @@ const drawFrame = now => {
     rolling = settling = false;
     if (wasRoll) finishRoll();
   }
-  const busy = hopped < 1 || rolling || settling || viewMoving || tiltMoving || binsMoving || lidsMoving || samplesMoving || notesMoving || flights.length || areLidsMoving();
+  const busy = heldMoving || hopped < 1 || rolling || settling || viewMoving || tiltMoving || binsMoving || lidsMoving || samplesMoving || notesMoving || flights.length || areLidsMoving();
   if (busy && !request) request = requestAnimationFrame(drawFrame);
 };
 onTilt(() => { if (sim) wake(); });
@@ -128,12 +134,15 @@ const moveView = elapsed => {
 /* ---------- 굴리기 ---------- */
 /* direction은 화면에서 쏠리는 방향, strength는 0..1 */
 export const roll = (direction, strength) => {
-  if (!sim?.dice.length || view.open || sim.dice.some(die => die.flying)) return;
+  if (!sim?.dice.length || view.open || sim.dice.some(die => die.flying) || !canRoll()) return;
   if (settling) {
     settling = false;
     sim.moving = false;
   }
-  if (!rolling) showAlert('');
+  if (!rolling) {
+    showAlert('');
+    beforeRoll();
+  }
   sim.kick(direction, clamp(strength, 0, 1));
   if (rolling) return;
   rolling = true;
@@ -147,10 +156,13 @@ const activeRules = () => {
 };
 const finishRoll = () => {
   app.classList.remove('clean');
+  if (sim.result !== 'ok') afterRoll(false);
   if (sim.result === 'weak') return showAlert('회전수가 부족합니다');
   if (sim.result === 'stuck') return showAlert('기댄 주사위가 있습니다');
-  const record = scoreDice(sim.dice.map(({kind, value}) => ({kind, value})), activeRules());
+  gatherHeld();
+  const record = scoreDice(sim.dice.map(die => ({kind: die.kind, value: die.value, ...die.hold && {held: true}})), activeRules());
   showResult(record, nextNumber());
+  afterRoll(true);
   addRecord(record);
   noteChanged('log');
 };
@@ -223,6 +235,7 @@ const moveFlight = (flight, elapsed) => {
   return true;
 };
 const diceChanged = () => {
+  restartHold();
   if (rolling) { // 굴리는 도중에 넣고 빼면 그 굴림은 무효
     sim.moving = false;
     settle();
@@ -232,6 +245,7 @@ const diceChanged = () => {
   showIdleText();
 };
 export const takeOut = kind => {
+  gatherHeld();
   if (sim.dice.length >= MAX_DICE) return flashAlert('주사위가 가득 찼습니다');
   const die = sim.add(kind);
   addMesh(die);
@@ -240,7 +254,9 @@ export const takeOut = kind => {
   diceChanged();
 };
 export const putBack = die => {
+  gatherHeld();
   if (die.flying || !sim.dice.includes(die)) return;
+  dropHeld(die);
   startFlight(die, false);
   sim.remove(die);
   state.counts[die.kind]--;

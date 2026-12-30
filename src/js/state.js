@@ -6,7 +6,7 @@ const STORAGE_KEY = 'dice-app-v1';
 export const MAX_DICE = 20, MAX_RULES = 30;
 export const DEFAULT_RULE = {name: '기본', text: '합 = 모두 합'}; // 다른 규칙을 고르지 않았을 때의 규칙
 
-/* 기록 하나는 {dice: [{kind, value, used}], outputs: [[이름, 값]]}. 기본 규칙으로 굴렸으면 used와 outputs가 없음 */
+/* 기록 하나는 {dice: [{kind, value, used, held}], outputs: [[이름, 값]]}. 기본 규칙으로 굴렸으면 used와 outputs가 없고, 계산을 적지 않은 규칙이면 used가 없음. held는 고정했던 주사위 */
 export const state = {
   counts: Object.fromEntries(KINDS.map(kind => [kind, kind === 'D6' ? 2 : 0])),
   sound: true,
@@ -18,12 +18,13 @@ export const state = {
   rules: [ // 처음 여는 브라우저에 넣어 두는 샘플
     {name: '아곤 대결', text: '판정 = D4 아닌 것 중 높은 2개 + D4 중 높은 1개\nD6, D8, D10, D12 2개 이상, D4 0~2개 사용'},
     {name: 'DnD 유리/불리', text: '유리 = 높은 1개\n불리 = 낮은 1개\nD20 2개 사용'},
+    {name: '야찌', text: 'D6 5개 사용\n2번 다시 굴리기'},
   ],
   selectedRule: -1, // -1이면 기본 규칙
 };
 
 const packRecord = ({dice, outputs}) => {
-  const packed = dice.map(({kind, value, used}) => used === undefined ? [kind, value] : [kind, value, used ? 1 : 0]);
+  const packed = dice.map(({kind, value, used, held}) => [kind, value, ...held ? [used === undefined ? -1 : +used, 1] : used === undefined ? [] : [+used]]);
   return outputs ? {d: packed, r: outputs} : packed;
 };
 const unpackRecord = saved => {
@@ -31,7 +32,7 @@ const unpackRecord = saved => {
   if (!Array.isArray(list)) return null;
   const dice = list
     .filter(die => Array.isArray(die) && KINDS.includes(die[0]) && Number.isInteger(die[1]) && die[1] > 0 && die[1] <= sidesOf(die[0]))
-    .map(([kind, value, used]) => ({kind, value, used: used === undefined ? undefined : !!used}));
+    .map(([kind, value, used, held]) => ({kind, value, used: used === undefined || used === -1 ? undefined : !!used, ...held && {held: true}}));
   if (!dice.length) return null;
   const outputs = Array.isArray(saved.r) ? saved.r.filter(output => Array.isArray(output) && output.length === 2) : undefined;
   return {dice, outputs: outputs?.map(output => output.map(String))};

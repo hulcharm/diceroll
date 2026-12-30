@@ -3,6 +3,7 @@ import './input.js';
 import './menu.js';
 import {buildBins} from './bins.js';
 import {resizeTable, startGame} from './game.js';
+import {followRule} from './hold.js';
 import {applyLook} from './look.js';
 import {startMotion} from './motion.js';
 import {buildNotes} from './notes.js';
@@ -38,6 +39,7 @@ try {
   buildSamples();
   buildNotes();
   warmUp();
+  followRule();
   new ResizeObserver(resizeTable).observe(canvas);
 } catch (error) {
   showAlert(`물리 엔진을 불러오지 못했습니다. 페이지를 새로 고쳐 주십시오. (${error?.message || error})`);

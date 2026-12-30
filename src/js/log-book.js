@@ -3,7 +3,7 @@ import {Flipbook} from './flipbook.js';
 import {
   BOARDS, clipToPaper, drawFlyingSheets, drawRings, drawStack, FlyingSheet, freeScratch, makeSheet, makeTearingSheet, paperSize, writePageNumber,
 } from './paper.js';
-import {describeDie, diceInOrder, drawBadge, outputsOf, sketchDice} from './score.js';
+import {boxPath, describeDie, diceInOrder, drawBadge, outputsOf, sketchDice} from './score.js';
 import {sounds} from './sound.js';
 import {save, state} from './state.js';
 import {$, clamp, createCanvas, gradient, isUp, pixelRatio, prefersReducedMotion, setPressed, sizeCanvas} from './util.js';
@@ -82,14 +82,25 @@ const drawRecord = (c, record, number, firstRow, layout) => {
   c.font = `900 ${number > 999 ? 11 : 14}px Nunito,Arial`;
   c.fillText(`${number}.`, 33, rowTop(0) + 32.4);
   c.textAlign = 'center';
+  const held = record.dice.filter(die => die.held).length, size = layout.dieStep - 1.8;
+  for (let first = 0, row = 0; first < held; first += layout.dicePerRow, row++) {
+    const count = Math.min(held - first, layout.dicePerRow);
+    c.save();
+    c.translate(DICE_LEFT + 0.5, rowTop(row) + 39 - size - 1.5);
+    c.lineWidth = 1.5;
+    c.stroke(new Path2D(boxPath(count * layout.dieStep + 2.4, size + 4.5, number * 3 + row)));
+    c.restore();
+  }
+  /* 감싼 사각형이 왼쪽의 빨간 줄과 옆의 주사위에 닿지 않게 조금씩 띄움 */
+  const shift = i => !held ? 0 : i < held ? 3 : 7;
   sketchDice(record, number).forEach((die, i) => {
-    const x = DICE_LEFT + i % layout.dicePerRow * layout.dieStep;
+    const x = DICE_LEFT + i % layout.dicePerRow * layout.dieStep + shift(i);
     drawBadge(c, die, x, rowTop(Math.floor(i / layout.dicePerRow)), layout.dieStep - 1.8);
   });
   c.textAlign = 'left';
   for (const {text, x, row, font} of texts) {
     c.font = font;
-    c.fillText(text, x, rowTop(row + 1) - (font === VALUE_FONT ? 13 : 13.5));
+    c.fillText(text, x + shift(Infinity), rowTop(row + 1) - (font === VALUE_FONT ? 13 : 13.5));
   }
   return rows;
 };

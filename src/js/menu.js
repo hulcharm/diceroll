@@ -4,6 +4,7 @@ import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './ga
 import {releaseHeld} from './input.js';
 import {resizeLogBook, showLogBook} from './log-book.js';
 import {takeNote} from './notes.js';
+import {followRule} from './hold.js';
 import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
 import {closeSample, openSample, openedSample} from './samples.js';
@@ -40,6 +41,7 @@ const setMenuOpen = open => {
   app.classList.toggle('menu-open', open);
   app.classList.remove('flashing', 'clean');
   $('menu-toggle').setAttribute('aria-expanded', open);
+  followRule();
   if (open) landFloatingDice();
   wake();
 };

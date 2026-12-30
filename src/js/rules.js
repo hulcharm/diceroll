@@ -1,4 +1,4 @@
-/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. "D20 1개, D6 4개 사용"은 쓸 주사위를 정하는 줄. 문법은 저장소의 README.md에 정리되어 있음 */
+/* 규칙 해석기. 한 줄이 출력 하나이고 "이름 = 고르기 계산" 꼴. "D20 1개, D6 4개 사용"은 쓸 주사위를, "2번 다시 굴리기"는 주사위를 고정하며 다시 굴릴 횟수를 정하는 줄. 문법은 저장소의 README.md에 정리되어 있음 */
 import {KINDS} from './dice-kinds.js';
 
 const fail = message => { throw new Error(message); };
@@ -10,8 +10,9 @@ const WORDS = [
   ['딱', '(\\d+)\\s*인'],
   ['숫자', '(\\d+)'],
   ['(', '\\('], [')', '\\)'], ['+', '\\+'], ['-', '-'], ['~', '~'],
+  ['다시 굴리기', '다시\\s*굴(?:리기|림|립니다|린다)'], ['무한히', '무한히|무한|계속(?:해서)?|여러\\s*(?:번|회)'],
   ['합쳐서', '합쳐서|합해서'], ['합', '합계|총합|합'], ['개수', '개수|갯수'], ['각각', '각각|하나씩|따로'],
-  ['한글 숫자', '(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*개'], ['개', '개'],
+  ['한글 숫자', '(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|번|회)'], ['개', '개'], ['번', '번|회'],
   ['아닌 것', '아닌\\s*(?:것|주사위|결과)|제외하고|제외한|제외|빼고|뺀|말고|이외|외'],
   ['중', '가운데서|가운데|중에서|중에|중의|중'],
   ['에서', '에서'], ['부터', '부터'], ['까지', '까지'],
@@ -30,7 +31,7 @@ const matchWord = (source, at) => {
   for (const {type, pattern} of WORDS) {
     pattern.lastIndex = at;
     const match = pattern.exec(source);
-    if (match) return {type, text: match[0], inner: match[1]};
+    if (match) return {type, text: match[0], inner: match[1], unit: match[2]};
   }
   return null;
 };
@@ -45,7 +46,7 @@ const tokenize = source => {
     const strayParticle = word?.type === '조사' && (afterSpace || NO_PARTICLE_AFTER.includes(previous));
     if (!word || strayParticle) fail(`모르는 말입니다: ${source.slice(at).split(/\s/)[0].slice(0, 12)}`);
 
-    const {type, text, inner} = word;
+    const {type, text, inner, unit} = word;
     at += text.length;
     previous = type;
     if (type === '뜻 없는 말' || type === '조사') continue;
@@ -54,9 +55,9 @@ const tokenize = source => {
       if (!KINDS.includes(kind)) fail(`없는 주사위입니다: D${inner}`);
       tokens.push({type, kind, text: kind});
     } else if (type === '한글 숫자') {
-      tokens.push({type: '숫자', number: KOREAN_NUMBERS[inner], text}, {type: '개', text: '개'});
+      tokens.push({type: '숫자', number: KOREAN_NUMBERS[inner], text}, {type: unit === '회' ? '번' : unit, text: unit});
     } else {
-      tokens.push({type, text, number: inner && Math.min(+inner, 99999)});
+      tokens.push({type, text, number: inner && Math.min(+inner, 99999), written: inner});
     }
   }
   return tokens;
@@ -470,6 +471,17 @@ export const countsFor = (usage, counts, limit) => {
   return next;
 };
 
+/* ---------- 다시 굴리기 ---------- */
+const REROLL_EXAMPLE = '예: 2번 다시 굴리기';
+/* 다시 굴릴 수 있는 횟수. 적지 않으면 Infinity */
+const readRerolls = tokens => {
+  const words = tokens.map(({type}) => type).join(' '), [{number: upTo, written}] = tokens, number = written ? +written : upTo; // 계산하는 수와 달리 상한이 없음
+  if (words === '다시 굴리기' || words === '무한히 다시 굴리기') return Infinity;
+  if (!/^숫자 번 (까지 )?다시 굴리기$/.test(words)) fail(`다시 굴리기 앞에는 횟수만 적으십시오. ${REROLL_EXAMPLE}`);
+  if (!number) fail(`횟수는 1번부터 적으십시오. ${REROLL_EXAMPLE}`);
+  return number;
+};
+
 /* ---------- 규칙 한 벌 ---------- */
 const EQUALS = /[=＝:：]/;
 const normalize = text => text.normalize('NFKC').replace(/[−–—]/g, '-').replace(/[∼〜～]/g, '~').replace(/、/g, ',');
@@ -482,6 +494,11 @@ const parseLine = line => {
     if (equals >= 0) fail(`쓸 주사위는 = 없이 따로 한 줄에 적으십시오. ${USAGE_EXAMPLE}`);
     const usage = new UsageParser(tokens).usage(), text = describeUsage(usage);
     return {usage, text, isCanonical: compact(text) === compact(source)};
+  }
+  if (tokens.some(token => token.type === '다시 굴리기')) {
+    if (equals >= 0) fail(`다시 굴리기는 = 없이 따로 한 줄에 적으십시오. ${REROLL_EXAMPLE}`);
+    const rerolls = readRerolls(tokens), text = `${rerolls === Infinity ? '무한히' : `${rerolls}번`} 다시 굴리기`;
+    return {rerolls, text, isCanonical: compact(text) === compact(source)};
   }
   const parser = new Parser(tokens);
   if (!parser.token) fail('= 뒤에 계산할 것을 적으십시오');
@@ -498,7 +515,7 @@ const parseLine = line => {
   return {terms, text, isCanonical: compact(text) === compact(source)};
 };
 
-/* 줄마다 {name, no, terms, text(앱이 읽은 뜻), isCanonical}. 쓸 주사위를 정한 줄은 terms 대신 usage, 잘못 적은 줄은 error가 있음 */
+/* 줄마다 {name, no, terms, text(앱이 읽은 뜻), isCanonical}. 쓸 주사위를 정한 줄은 terms 대신 usage, 다시 굴릴 횟수를 정한 줄은 rerolls, 잘못 적은 줄은 error가 있음 */
 export const parseRules = text => {
   const rules = text.split('\n').map((line, i) => ({line, no: i + 1})).filter(({line}) => line.trim()).map(({line, no}) => {
     const name = EQUALS.test(line) ? line.split(EQUALS)[0].trim() : '';
@@ -506,14 +523,18 @@ export const parseRules = text => {
   });
   const [, second] = rules.filter(rule => rule.usage);
   if (second) Object.assign(second, {usage: undefined, error: `쓸 주사위는 한 줄에 모아 적으십시오. ${USAGE_EXAMPLE}`});
+  const [, again] = rules.filter(rule => rule.rerolls);
+  if (again) Object.assign(again, {rerolls: undefined, error: '다시 굴리기는 한 줄만 적으십시오'});
   return rules;
 };
+/* 출력을 만들지 않고 굴리는 법만 정하는 줄인지 */
+export const isSetting = rule => !!(rule.usage || rule.rerolls);
 
 /* dice: 높은 결과부터 늘어놓은 {kind, value}들. 출력 [이름, 값]들과 계산에 쓰인 주사위 번호를 돌려줌 */
 export const applyRules = (rules, dice) => {
   const used = new Set(), pool = dice.map(({kind, value}, index) => ({kind, value, index}));
   const signed = value => String(value).replace('-', '−');
-  const outputs = rules.filter(rule => !rule.usage).map(({name, error, terms}) => {
+  const outputs = rules.filter(rule => !isSetting(rule)).map(({name, error, terms}) => {
     if (error) return [name, '?'];
     let total = 0, separate = null;
     for (const {sign, number, select, calculation} of terms) {

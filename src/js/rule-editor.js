@@ -14,7 +14,7 @@ import {sounds} from './sound.js';
 import {MAX_DICE, save, state} from './state.js';
 import {$, animate, app, clamp, createCanvas, element, isUp, pixelRatio, prefersReducedMotion, setPressed, smoothstep} from './util.js';
 
-const KEYWORDS = ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', '모두', '나머지', '아닌 것', '높은', '낮은', '중', '이상', '이하', '합', '개수', '각각', '사용'];
+const KEYWORDS = ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', '모두', '나머지', '아닌 것', '높은', '낮은', '중', '이상', '이하', '합', '개수', '각각', '사용', '다시 굴리기'];
 const EXAMPLE_DICE = [{kind: 'D8', value: 7}, {kind: 'D6', value: 5}, {kind: 'D6', value: 2}, {kind: 'D4', value: 3}];
 const MAX_LENGTH = 1000;
 const RAISE_TIME = 560, LOWER_TIME = 420, SPRING_BACK_TIME = 380, TEAR_HEAD_START = 230;
