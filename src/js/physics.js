@@ -19,8 +19,8 @@ const FLAT = 0.9995;
 const MAX_SLIDES = 2;
 
 let RAPIER = null;
-export const loadPhysics = async () => {
-  RAPIER = (await import(RAPIER_URL)).default;
+export const loadPhysics = async (load = () => import(RAPIER_URL)) => {
+  RAPIER = (await load()).default;
   await RAPIER.init();
 };
 

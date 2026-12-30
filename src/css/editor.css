@@ -1,0 +1,128 @@
+/* 규칙 적는 화면과 포스트잇 */
+#editor { display: flex; flex-direction: column; padding: 0 14px 0 32px; overflow-y: auto; overscroll-behavior: none; }
+#editor > * { flex: none; }
+/* 브라우저가 화면을 끌지 못하게 함. 글이 길 때의 스크롤은 editor-pull.js가 함 */
+.editing, .editing :is(#editor, #editor *, #editor-actions, #editor-actions *, #editor-menu, #editor-menu *, #keyword-note, #keyword-note *, #menu-toggle) {
+  touch-action: none;
+}
+#editor :is(input, textarea) {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  caret-color: var(--pen);
+  -webkit-user-select: text;
+  user-select: text;
+}
+#editor :is(input, textarea):focus { background: rgba(255, 255, 255, .75); }
+#editor ::placeholder { color: #7d7780; }
+.name-row { display: flex; height: 30px; margin-bottom: 22px; } /* 이름과 내용 사이를 모눈 한 칸 띄움 */
+@media (max-width: 919px) and (max-height: 601px) { .name-row { margin-bottom: 0; } }
+#editor #rule-name {
+  flex: 1;
+  height: 31px;
+  margin: 0 40px 0 22px;
+  padding: 6px 0 0;
+  border-bottom: 1.6px solid var(--pen);
+  color: var(--pen);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+#editor #rule-text { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; font-size: 16px; line-height: 22px; resize: none; }
+#rule-note { /* 비어 있어도 자리를 지켜, 아래의 내용이 움직이지 않음 */
+  height: 22px;
+  margin: 0;
+  overflow: hidden;
+  color: #b3202e;
+  font-size: 13px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#rule-note.soft { color: #6a6470; }
+#preview { padding: 0 0 7px; border-top: 1.4px dashed rgba(44, 60, 112, .45); }
+#preview-title { margin: 0; color: #5b5560; font-size: 12px; line-height: 21px; }
+#preview-dice { column-gap: 4px; transition: opacity .15s; }
+#preview-dice.outdated { opacity: .32; }
+#preview-dice .output { font-size: 14px; }
+#preview-dice .output b { font-size: 24px; }
+
+/* 취소, 삭제, 저장. 높이(--top)는 placeActions()가 정함 */
+#editor-actions { position: absolute; z-index: 3; top: 6px; left: 12px; right: 12px; display: flex; justify-content: space-between; max-width: 510px; margin: auto; }
+#copy-button, #paste-button { background: var(--ivory); color: var(--burgundy); } /* 켜고 끄는 버튼이 아니라 누르면 바로 하는 버튼 */
+#copy-button { margin-left: 6px; }
+#paste-button { letter-spacing: -.4px; }
+#editor-actions .tool { background: var(--ivory); color: var(--burgundy); box-shadow: 0 1px 5px rgba(0, 0, 0, .35); }
+#editor-actions #delete-button { background: var(--danger); color: #fff; }
+.editor-controls #editor-actions > .tool { transition-delay: .3s; } /* 종이가 들린 다음에 들어옴 */
+#app:not(.editor-controls) #editor-actions > .tool {
+  transform: translateY(calc(-80px - var(--top, 60vh)));
+  visibility: hidden;
+  transition: transform .26s var(--leave), visibility 0s .26s;
+}
+#delete-confirm { bottom: 61px; left: 50%; }
+.low #delete-confirm { top: 61px; bottom: auto; transform-origin: 50% 0; } /* 위에 자리가 없으면 아래로 튀어나옴 */
+.low #delete-confirm:not(.up) { transform: translate(-50%, -30px) scale(.35); }
+.low #delete-confirm::after { top: -4px; bottom: auto; }
+/* 종이를 덮어 저장했을 때만, 살짝 튀어 올랐다가 다른 버튼보다 늦게 나감 */
+#app:not(.editor-controls) #editor-actions > #save-button.saved { animation: saved .72s; transition: visibility 0s .72s; }
+@keyframes saved {
+  0% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .4, 1); }
+  30% { transform: scale(1.18); }
+  62% { transform: none; animation-timing-function: var(--leave); }
+  100% { transform: translateY(calc(-80px - var(--top, 60vh))); }
+}
+
+/* ---------- 포스트잇 ----------
+   키워드는 오른쪽 화면 밖에서 날아와 붙음. 높이는 placeNotes()가 정함 */
+#sticky-notes { --notes-top: 45%; z-index: 3; top: var(--notes-top); right: -5px; bottom: 0; pointer-events: none; }
+.tearing #sticky-notes { z-index: 5; }
+.sticky-note {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  color: var(--text);
+  color-scheme: light;
+  visibility: hidden;
+  transition: transform .24s var(--leave), visibility 0s .24s;
+}
+.sticky-note::before, .sticky-note::after { content: ""; position: absolute; z-index: -1; inset: 0; }
+.sticky-note::before { /* 위쪽만 붙어 아래쪽이 들린 종이 */
+  background: linear-gradient(
+    rgba(70, 50, 0, .13), rgba(70, 50, 0, .04) 12px, transparent 17px, transparent 68%,
+    rgba(255, 255, 255, .42) calc(100% - 17px), rgba(60, 45, 10, .05) calc(100% - 5px), rgba(60, 45, 10, .15)
+  ), var(--paper);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, .2);
+}
+.sticky-note::after { z-index: -2; top: 55%; bottom: -3px; background: rgba(30, 20, 5, .5); filter: blur(4px); } /* 들린 쪽의 그림자 */
+#app.editor-controls.notes-in .sticky-note.on {
+  transform: rotate(var(--tilt));
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform .44s cubic-bezier(.2, 1.12, .42, 1), visibility 0s;
+}
+
+#keyword-note { --paper: #f9e992; --tilt: 1.3deg; width: 142px; margin-top: var(--drop, 18px); transform: translateX(75vw) rotate(14deg); }
+#keyword-note::before { border-bottom-left-radius: 128px 8px; }
+#keyword-note::after { left: 4px; right: 9px; transform: rotate(-1.6deg); transform-origin: 100% 100%; }
+#keywords { display: grid; flex: 1; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 13px 7px; }
+#keywords button { height: 29px; border-radius: 3px; background: rgba(120, 85, 0, .13); font-size: 13px; font-weight: 600; white-space: nowrap; }
+#keywords button:last-child { grid-column: span 2; }
+#keywords button:active { background: rgba(120, 85, 0, .3); }
+
+.short #keyword-note { width: 174px; } /* 세로 자리가 모자랄 때 */
+.short #keywords { grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 10px 5px; }
+.short #keywords button { height: 25px; font-size: 12px; letter-spacing: -.4px; }
+
+@media (max-width: 919px) { /* 확대한 동안에는 키워드가 가려지므로 치워 둠 */
+  #app .manual-large #keyword-note.on { transform: translateX(75vw) rotate(14deg); visibility: hidden; transition: transform .24s var(--leave), visibility 0s .24s; }
+}
+@media (min-width: 920px) { /* 넓은 화면에서는 노트의 오른쪽에 붙임 */
+  #sticky-notes { --notes-top: 58px !important; right: -204px; }
+  #keyword-note { width: 210px; margin-top: 26px; }
+  #keywords { gap: 5px; padding: 15px 9px 16px; }
+  #keywords button { height: 32px; font-size: 14px; }
+}

@@ -1,0 +1,45 @@
+/* 주사위 고정 모드의 창과 버튼 */
+#hold-panel {
+  left: 12px;
+  bottom: calc(12px + var(--safe-bottom));
+  padding: 9px 15px 10px;
+  border-radius: 18px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.hold-row { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 500; }
+.lamps { display: flex; align-items: center; gap: 7px; }
+.lamps b { font: 900 14px/10px Nunito, Arial; font-variant-numeric: tabular-nums; }
+.lamp { position: relative; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px rgba(255, 255, 255, .45); transition: background .5s, box-shadow .5s; }
+.lamp.lit { background: #ffdf86; box-shadow: inset 0 0 0 1.6px #fff1c4; }
+.lamp.now::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 150, .95) 22%, rgba(255, 214, 110, .45) 45%, transparent 70%);
+  animation: lamp 1.5s ease-in-out infinite alternate;
+}
+@keyframes lamp { from { opacity: .05; } to { opacity: 1; } }
+#hold-button {
+  position: absolute;
+  z-index: 1;
+  background: var(--ivory);
+  color: var(--burgundy);
+  letter-spacing: -.5px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}
+/* 메뉴 버튼처럼 가까운 가장자리 밖으로 숨음 */
+#hold-panel { transition: transform .34s var(--enter), visibility 0s; }
+#hold-button { transition: transform .34s var(--enter), visibility 0s, top .3s cubic-bezier(.2, .9, .3, 1), left .3s; }
+#hold-panel.off, #app:is(.clean, .menu-open) #hold-panel {
+  transform: translateY(calc(92px + var(--safe-bottom)));
+  visibility: hidden;
+  transition: transform .22s var(--leave), visibility 0s .22s;
+}
+#hold-button:not(.shown), #app:is(.clean, .menu-open) #hold-button {
+  transform: translateX(-110px);
+  visibility: hidden;
+  transition: transform .22s var(--leave), visibility 0s .22s;
+}

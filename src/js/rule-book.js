@@ -2,7 +2,8 @@
    보이는 글자는 캔버스에 그린 것이고, 진짜 글자는 자리와 누르기만 맡음. 쉴 때와 넘길 때 같은 그림을 써서 글자가 변하지 않음 */
 import {Flipbook} from './flipbook.js';
 import {BOARDS, clipToPaper, drawRings, drawStack, makeSheet, paperSize, TAB_WIDTH, tint, writePageNumber} from './paper.js';
-import {countsFor, parseRules} from './rules.js';
+import {countsFor} from './rule-settings.js';
+import {parseRules} from './rules.js';
 import {sounds} from './sound.js';
 import {DEFAULT_RULE, MAX_DICE, MAX_RULES, save, state} from './state.js';
 import {$, animate, clamp, createCanvas, element, gradient, isUp, pixelRatio, prefersReducedMotion, setPressed, sizeCanvas} from './util.js';

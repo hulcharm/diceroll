@@ -1,0 +1,54 @@
+/* 바탕: 색, 글자, 화면 전체 */
+:root {
+  color-scheme: light;
+  --ivory: #f4e7d2;
+  --burgundy: #5e1420;
+  --pen: #2c3c70;
+  --text: #2a201d;
+  --danger: #c23440;
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --glass: rgba(20, 14, 16, .42);
+  --enter: cubic-bezier(.2, .95, .3, 1);
+  --leave: cubic-bezier(.5, 0, .8, .5);
+  --pop: cubic-bezier(.2, 1.9, .4, 1);
+}
+
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  margin: 0;
+  background: #fff; /* 아이폰 사파리는 화면 위아래의 띠를 이 색으로 칠함 */
+  color: #fff;
+  font: 16px/1.5 "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-touch-callout: none; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #e8a04a; outline-offset: 2px; }
+
+/* fixed로 두면 아이폰 사파리가 body의 바탕색 대신 화면 가장자리의 색으로 위아래 띠를 칠함 */
+#app {
+  position: absolute;
+  inset: 0;
+  height: 100dvh;
+  isolation: isolate;
+  overflow: hidden; /* 드나드는 노트와 버튼이 띠 위로 보이지 않게 함 */
+  overflow: clip;
+}
+/* 다 만들 때까지 화면을 덮음 */
+#loading { position: absolute; z-index: 10; inset: 0; height: 100dvh; display: grid; place-items: center; background: #7d2230; }
+#loading span { padding: 12px 22px; border-radius: 18px; background: var(--glass); color: #fff; font-size: 18px; font-weight: 600; }
+#tray { display: block; width: 100%; height: 100%; touch-action: none; }
+.glass {
+  position: absolute;
+  background: var(--glass);
+  color: #fff;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+/* 화면을 읽어 주는 프로그램에만 들리는 글 */
+.read-aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

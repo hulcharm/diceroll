@@ -1,6 +1,6 @@
 /* 휴대폰을 흔들어 굴리고, 기울기를 읽음. 센서를 쓰려면 브라우저마다 다른 허락을 받아야 함 */
-import {isRolling, roll, showIdleText} from './game.js';
 import {vec} from './geometry.js';
+import {isRolling, roll, showIdleText} from './roll.js';
 import {save, state} from './state.js';
 import {flashAlert} from './status.js';
 import {forgetTilt, readTilt} from './tilt.js';

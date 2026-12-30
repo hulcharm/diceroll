@@ -1,11 +1,14 @@
 /* 상자를 누르고 미는 손짓. 평소에는 굴리고, 메뉴가 열렸을 때는 주사위를 꺼내고 넣음 */
-import {hopDice, putBack, putBackAll, putBackOne, roll, sim, takeOut, wake} from './game.js';
-import {hold as holding, toggleHold} from './hold.js';
-import {openLogBook, toggleBook} from './menu.js';
+import {hopDice} from './game.js';
+import {isChoosing, toggleHold} from './hold.js';
+import {menu, openLogBook, toggleBook} from './menu.js';
 import {noteAt} from './notes.js';
+import {roll} from './roll.js';
 import {closeSample, isSampleOpen, openSample, openedSample, pickSample, sampleAt} from './samples.js';
 import {unlockSound} from './sound.js';
+import {sim, wake} from './stage.js';
 import {isResultShown} from './status.js';
+import {putBack, putBackAll, putBackOne, takeOut} from './supply.js';
 import {camera, canvas, rack, screenSpeed, toScreen, view} from './table.js';
 import {$, app, isUp} from './util.js';
 
@@ -18,10 +21,11 @@ const LONG_PRESS = 550, GRAB_RADIUS = 38;
 const raycaster = new THREE.Raycaster();
 let held = null;
 
-export const releaseHeld = () => {
+const releaseHeld = () => {
   clearTimeout(held?.timer);
   held = null;
 };
+menu.onToggle = releaseHeld;
 const nearestDie = (x, y, width, height) => {
   let nearest = null, shortest = GRAB_RADIUS;
   const lifted = sim.dice.filter(die => die.hold && !die.hold.isLeaving && distance(toScreen(die.mesh.position, width, height), {x, y}) < GRAB_RADIUS * die.mesh.scale.x);
@@ -126,7 +130,7 @@ const isOnResult = ({x, y}) => {
 };
 const tap = point => {
   const {left, top, width, height} = canvas.getBoundingClientRect(), die = !isOnResult(point) && nearestDie(point.x - left, point.y - top, width, height);
-  if (die && holding.phase === 'choose') return toggleHold(die);
+  if (die && isChoosing()) return toggleHold(die);
   if (isOnResult(point)) openLogBook();
   else app.classList.toggle('clean');
 };

@@ -532,7 +532,7 @@ D6 5개 사용
 | `D6 사용 합` | 사용은 줄의 끝에 적으십시오. 예: D20 1개, D6 4개 사용 | `D6 사용` |
 | `출력 =` | = 뒤에 계산할 것을 적으십시오 | `출력 = 모두 합` |
 
-### 13. 규칙 보기
+### 14. 규칙 보기
 
 **아곤 대결**: 아곤의 판정입니다. D4를 뺀 것 중 높은 두 개에, 가장 높은 D4 하나를 더합니다. D4는 없어도 됩니다. 처음부터 들어 있는 샘플 규칙입니다.
 
@@ -600,9 +600,13 @@ npm run build
 
 | 소스 | 맡은 일 |
 |---|---|
-| `index.html`, `style.css` | 화면의 뼈대와 모양 |
+| `index.html` | 화면의 뼈대 |
+| `style.css`, `css/` | 화면의 모양. `css/`에 화면별로 나누어 둠 |
 | `js/main.js` | 시작 |
-| `js/game.js` | 굴리기, 주사위 꺼내고 넣기, 화면 갱신 |
+| `js/game.js` | 프레임마다 움직이고 그리기 |
+| `js/stage.js` | 상자 속의 주사위들과 화면 갱신 요청 |
+| `js/roll.js` | 굴리고 결과 내기 |
+| `js/supply.js` | 주사위 꺼내고 넣기 |
 | `js/physics.js` | 물리 계산과 굴림 판정 |
 | `js/geometry.js` | 주사위의 모양, 무게, 관성 |
 | `js/dice-kinds.js` | 주사위의 종류 |
@@ -624,12 +628,23 @@ npm run build
 | `js/tilt.js` | 휴대폰의 기울기에 따른 햇빛과 시야 |
 | `js/menu.js` | 메뉴 |
 | `js/hold.js` | 주사위 고정 모드 |
+| `js/hold-panel.js` | 고정 모드의 창과 버튼 |
+| `js/hold-place.js` | 고정한 주사위의 자리와 크기 |
+| `js/hold-light.js` | 고정한 주사위의 빛과 윤곽선 |
 | `js/status.js` | 결과 종이와 알림 |
-| `js/rules.js` | 규칙 파서 |
+| `js/rules.js` | 규칙 해석기 |
+| `js/rule-words.js` | 규칙을 낱말로 나누기 |
+| `js/rule-conditions.js` | 주사위를 고르는 조건 |
+| `js/rule-calculation.js` | 고르고 계산하는 줄 읽기 |
+| `js/rule-settings.js` | 쓸 주사위와 다시 굴릴 횟수를 정하는 줄 읽기 |
 | `js/score.js` | 결과 계산과 손으로 그린 주사위 |
 | `js/log-book.js` | 기록 노트 |
 | `js/rule-book.js` | 규칙 노트 |
 | `js/rule-editor.js` | 규칙 적는 화면 |
+| `js/editor-preview.js` | 적는 동안 보이는 결과와 알림 |
+| `js/editor-input.js` | 키워드, 복사와 붙여넣기 |
+| `js/editor-pull.js` | 종이를 밀어 덮기 |
+| `js/editor-page.js` | 지울 때 찢을 종이의 그림 |
 | `js/rule-share.js` | 규칙을 텍스트로 복사하고 붙여넣기 |
 | `js/manual.js` | 규칙 설명서를 넘기고, 키우고, 꺼내고 넣기 |
 | `js/manual-pages.js` | 규칙 설명서의 내용과 한 장 그리기 |
@@ -639,6 +654,19 @@ npm run build
 | `js/dice-sound.js` | 주사위가 부딪히는 소리의 합성 |
 | `js/state.js` | 설정과 기록 저장 |
 | `js/util.js` | 여러 곳에서 쓰는 도구 |
+| `tests/` | 시험 |
+
+### 시험
+
+`src` 폴더에서 실행합니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `npm test` | 규칙, 기록 저장, 고정한 주사위의 자리, 물리를 화면 없이 시험합니다. 이 문서의 표에 적힌 규칙과 출력이 앱과 맞는지도 확인합니다. |
+| `npm run test:app` | 크롬에서 앱을 열어 굴리기, 메뉴, 규칙, 고정 모드를 실제로 써 봅니다. |
+| `npm run compare -- 폴더` | 코드를 고치기 전의 `src` 폴더와 화면을 하나하나 비교합니다. 다른 화면은 `tests/difference/`에 남깁니다. |
+
+크롬이 없으면 환경 변수 `CHROMIUM`에 크로뮴 실행 파일의 경로를 적습니다.
 
 ### 외부 라이브러리와 폰트
 
@@ -654,6 +682,7 @@ npm run build
 | [Abril Fatface](https://fonts.google.com/specimen/Abril+Fatface) | 황동 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
 | [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One) | 호두나무 주사위의 숫자 폰트 | SIL Open Font License 1.1 |
 | [esbuild](https://esbuild.github.io) | `index.html` 빌드 | MIT, © Evan Wallace |
+| [Playwright](https://playwright.dev) | 화면 시험 | Apache 2.0, © Microsoft |
 
 ### 효과음
 

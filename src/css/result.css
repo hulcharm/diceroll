@@ -1,0 +1,55 @@
+/* 알림, 결과 종이, 손으로 그린 주사위 */
+#alert {
+  top: calc(12px + var(--safe-top));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 11px;
+  border-radius: 16px;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#alert-text { padding: 0 3px; font-size: 14px; line-height: 1.35; word-break: keep-all; }
+.clean #alert, .menu-open:not(.flashing) #alert { visibility: hidden; }
+
+#result {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 7px;
+  right: 7px;
+  max-width: 520px;
+  margin: auto;
+  padding: calc(5px + var(--safe-top)) 0 4px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(#fdfbf3, #f9f5e9);
+  box-shadow: 0 2px 0 #cfc8b6, 0 3px 0 #f4efe2, 0 4px 0 #c9c1ae, 0 9px 16px rgba(0, 0, 0, .45);
+  transform: translateY(calc(-100% - 28px));
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform .2s cubic-bezier(.5, 0, .8, .4), visibility 0s .2s;
+}
+#app:not(.clean, .menu-open, .flashing) #result.down {
+  transform: none;
+  visibility: visible;
+  transition: transform .36s cubic-bezier(.16, .9, .3, 1);
+}
+#result::before { content: ""; position: absolute; top: 0; bottom: 0; left: 36px; width: 1.2px; background: rgba(205, 80, 80, .55); }
+#result-dice { padding: 0 8px 0 43px; background: linear-gradient(to top, #b9c6d6 1.2px, transparent 1.2px) 0 0/100% var(--row); }
+
+/* 손으로 그린 주사위와 출력. --row(줄 높이)는 showScore()가 정함 */
+.dice-row { position: relative; display: flex; flex-wrap: wrap; column-gap: 5px; color: var(--pen); }
+.dice-row svg {
+  flex: none;
+  height: var(--row);
+  overflow: visible;
+  fill: var(--pen);
+  stroke: var(--pen);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.dice-row .held-box { position: absolute; height: auto; pointer-events: none; } /* 고정한 주사위를 감싸는 사각형 */
+.number { position: absolute; top: calc(var(--row) - 21px); left: 0; width: 33px; font: 900 14px/1 Nunito, Arial; text-align: right; }
+.output { margin: 0 5px 0 7px; font-size: 16px; font-weight: 700; line-height: var(--row); overflow-wrap: anywhere; }
+.output b { margin-left: 2px; font: 900 31px/1 Nunito, Arial; vertical-align: -3px; }

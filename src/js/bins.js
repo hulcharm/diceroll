@@ -5,7 +5,7 @@ import {createDieMesh} from './dice-mesh.js';
 import {numberFont} from './dice-numbers.js';
 import {random, rotationShowing, shapeOf, vec} from './geometry.js';
 import {sounds} from './sound.js';
-import {camera, createSlab, matte, rack, renderer, scene, view} from './table.js';
+import {createSlab, matte, rack, view} from './table.js';
 import {clamp, createCanvas, easeInOut, freeCanvas, gradient, prefersReducedMotion} from './util.js';
 
 const WIDTH = 0.6, DEPTH = 0.5, HEIGHT = 0.46;

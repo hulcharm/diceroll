@@ -1,18 +1,23 @@
 /* 메뉴 열고 닫기와 메뉴 버튼 */
 import {leaveBins} from './bins.js';
-import {changeDiceFor, finishDiceChange, landFloatingDice, sim, wake} from './game.js';
-import {releaseHeld} from './input.js';
-import {resizeLogBook, showLogBook} from './log-book.js';
-import {takeNote} from './notes.js';
 import {followRule} from './hold.js';
-import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
+import {resizeLogBook, showLogBook} from './log-book.js';
 import {enlargeManual, isManualLarge} from './manual.js';
-import {closeSample, openSample, openedSample} from './samples.js';
+import {takeNote} from './notes.js';
+import {landFloatingDice} from './roll.js';
+import {holdPencil, isHoldingPencil, resizeRuleBook, ruleBook, showRuleBook} from './rule-book.js';
 import {closeEditor, resizeEditor, updateEditorMode} from './rule-editor.js';
+import {closeSample, openSample, openedSample} from './samples.js';
 import {unlockSound} from './sound.js';
+import {sim, wake} from './stage.js';
 import {save, state} from './state.js';
+import {changeDiceFor, finishDiceChange} from './supply.js';
 import {view} from './table.js';
 import {$, app, isUp, setPressed} from './util.js';
+
+export const menu = {
+  onToggle() {}, // 메뉴를 열거나 닫을 때 input.js가 할 일
+};
 
 /* 노트는 한 번에 하나만 펼침. book은 'log', 'rules', null */
 let wanted = null;
@@ -36,7 +41,7 @@ const setMenuOpen = open => {
   finishDiceChange();
   if (!open && view.open) leaveBins();
   view.open = open;
-  releaseHeld();
+  menu.onToggle();
   showBook(null);
   app.classList.toggle('menu-open', open);
   app.classList.remove('flashing', 'clean');

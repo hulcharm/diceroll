@@ -1,0 +1,8 @@
+/* 규칙 설명서. 화면 크기의 캔버스에 그리고, #manual-pad는 책이 놓인 자리에서 손짓만 받음. 자리는 manual.js가 정함 */
+#manual { z-index: 3; width: 100vw; height: 100dvh; pointer-events: none; }
+.tearing #manual { z-index: 5; }
+#manual canvas { position: absolute; top: 0; left: 0; }
+#manual-pad { position: absolute; outline: none; touch-action: none; pointer-events: auto; }
+#manual-pad:focus-visible { outline: 3px solid #e8a04a; }
+#manual-turned { position: absolute; top: 0; right: 100%; width: 100%; height: 100%; } /* 왼쪽으로 넘긴 장 */
+#manual-link { position: absolute; -webkit-touch-callout: none; }

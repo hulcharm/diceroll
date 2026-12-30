@@ -2,7 +2,7 @@
 import {COIL_REACH, paintCoil} from './wire.js';
 import {clamp, createCanvas, freeCanvas, gradient, pixelRatio, sizeCanvas} from './util.js';
 
-export const PAPER_TOP = 8; // 노트 상자의 위쪽에서 종이가 시작하는 곳까지
+const PAPER_TOP = 8; // 노트 상자의 위쪽에서 종이가 시작하는 곳까지
 const PAPER_BACK = '#f6f0e1', SHADE = '#33270f', SHADOW = '26,18,8';
 const EYE = 1500; // 원근을 정하는, 눈에서 종이까지의 거리
 

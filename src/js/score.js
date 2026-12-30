@@ -1,6 +1,7 @@
 /* 굴린 결과를 계산하고, 손으로 그린 듯한 주사위로 나타냄 */
 import {sidesOf} from './dice-kinds.js';
-import {applyRules, isSetting, parseRules} from './rules.js';
+import {isSetting} from './rule-settings.js';
+import {applyRules, parseRules} from './rules.js';
 import {DEFAULT_RULE} from './state.js';
 import {element} from './util.js';
 

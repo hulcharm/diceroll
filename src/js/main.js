@@ -1,4 +1,5 @@
 /* 시작 */
+import './editor-pull.js';
 import './input.js';
 import './menu.js';
 import {buildBins} from './bins.js';
