@@ -146,6 +146,24 @@ appTest('휴대폰을 기울이면 메뉴에서는 시야가 움직이고, 꾸�
   assert.ok(atSamples > 5 && atSamples < inMenu * 0.25, `꾸미기 ${atSamples}`);
   assert.ok(await howFar() < 0.5);
 });
+test('아이폰이 캔버스를 비운 뒤에 천을 골라도 무늬가 나옴', async () => {
+  const pictures = [];
+  for (const isLost of [false, true]) {
+    const app = await browser.open({saved: {felt: 'burgundy'}});
+    if (isLost) await app.loseCanvases();
+    await app.tap('#menu-toggle');
+    await app.tap('#decorate-button');
+    for (const [cloth, x, y] of [['leather', 230, 310], ['linen', 240, 250]]) {
+      await app.tapAt(x, y);
+      await app.pass(1500);
+      assert.equal((await app.read()).saved.felt, cloth);
+      pictures.push(await app.shoot());
+    }
+    await app.close();
+  }
+  assert.ok(pictures[0].equals(pictures[2]), '가죽');
+  assert.ok(pictures[1].equals(pictures[3]), '린넨');
+});
 appTest('야찌: 고정하고 다시 굴려 기회를 다 씀', {saved: {n: {...NONE, D6: 5}, rules: [YAHTZEE], rule: 0}}, async app => {
   assert.equal((await app.read()).chances, 3);
   let seen = await rollUntilCounted(app);

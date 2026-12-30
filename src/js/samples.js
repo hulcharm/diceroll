@@ -1,6 +1,6 @@
 /* 책상 위의 견본. 굴리는 상자 왼쪽의 주사위 상자에서 주사위의 종류를, 그 아래의 천 묶음에서 굴리는 상자의 천을 고름 */
 import {createSampleDie} from './dice-mesh.js';
-import {layCloth} from './cloth.js';
+import {freeClothCanvases, layCloth} from './cloth.js';
 import {chooseCloth, chooseDice} from './look.js';
 import {CLOTHS, DICE_STYLES} from './palette.js';
 import {CLOTH_SURFACE, DESK_SURFACE, Shadow, deskShadow, receiveOn} from './shadow.js';
@@ -206,6 +206,7 @@ const createCloths = () => {
       stencilWrite: true, stencilRef: CLOTH_SURFACE, stencilFuncMask: CLOTH_SURFACE, stencilFunc: THREE.EqualStencilFunc});
     return {id, mesh, shadow: put(mesh, mesh.geometry, shade, [0, 0, 0]), bent: 0, parted: 0};
   });
+  freeClothCanvases();
   /* 고리에서 천 위로 지나가는 부분 */
   const over = new THREE.Mesh(new THREE.TorusGeometry(RING.radius, RING.wire, 8, 36, 2.65).rotateZ(-1.4));
   over.visible = false;

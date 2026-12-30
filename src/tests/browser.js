@@ -29,6 +29,16 @@ const buildPage = async source => {
     .replace('<!-- main.js -->', () => `<script type="module">${script.outputFiles[0].text}</script>`);
 };
 
+/* 만든 캔버스를 모두 기억해 둠. loseCanvases()가 씀 */
+const rememberCanvases = () => {
+  const create = document.createElement.bind(document);
+  window.canvases = [];
+  document.createElement = (tag, ...rest) => {
+    const made = create(tag, ...rest);
+    if (tag === 'canvas') canvases.push(made);
+    return made;
+  };
+};
 const fixRandom = seed => {
   const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   Math.random = next;
@@ -58,6 +68,7 @@ export const startBrowser = async ({source = here('..')} = {}) => {
       return route.fulfill({body: '', contentType: 'text/css'}); // 폰트
     });
     await page.addInitScript(fixRandom, seed);
+    await page.addInitScript(rememberCanvases);
     await page.addInitScript(json => { if (!localStorage['dice-app-v1']) localStorage['dice-app-v1'] = json; }, JSON.stringify({snd: false, shake: false, ...saved}));
     await page.clock.install({time: 0});
     await page.goto(PAGE);
@@ -137,6 +148,12 @@ class App {
       T.renderer.render = () => {};
     });
     return this.page.screenshot({path, animations: 'disabled'});
+  }
+  /* 화면에 붙어 있지 않은 캔버스를 비움. 아이폰은 메모리를 아끼려고 이렇게 함 */
+  async loseCanvases() {
+    await this.page.evaluate(() => {
+      for (const canvas of canvases) if (!canvas.isConnected) canvas.width = canvas.width;
+    });
   }
   async close() { await this.page.context().close(); }
 }
