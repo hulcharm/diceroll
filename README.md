@@ -588,7 +588,7 @@ D6 4개 사용
 
 ## 코드
 
-웹사이트가 쓰는 파일은 맨 위의 `index.html` 하나이며, `src` 폴더의 소스를 빌드해 만듭니다. `index.html`을 직접 고치지 마십시오.
+`src` 폴더의 소스를 빌드하면 저장소의 맨 위에 `index.html` 한 파일이 만들어집니다. 앱을 실행하는 데에는 이 파일만 있으면 됩니다. 빌드할 때마다 새로 만들어지므로 커밋하지 않습니다.
 
 빌드하려면 Node.js가 필요합니다.
 
@@ -661,10 +661,10 @@ npm run build
 | 브랜치 | 담는 것 | 주소 |
 |---|---|---|
 | `main` | 앱의 소스 | `hulcharm.github.io/diceroll/` |
-| `try/이름` | 시안 하나의 소스. 채택하면 `main`에 병합합니다. | `hulcharm.github.io/diceroll/try/이름/` |
+| `try-이름` | 시안 하나의 소스. 채택하면 `main`에 병합합니다. | `hulcharm.github.io/diceroll/try/이름/` |
 | `gh-pages` | 위의 브랜치들을 빌드한 `index.html`만 모은 것. GitHub Pages가 이 브랜치를 내보냅니다. | |
 
-`src` 폴더에서 `npm run deploy`를 실행하면 지금 브랜치를 빌드해 `gh-pages`의 알맞은 자리에 넣고 올립니다. `npm run deploy -- 삭제 try/이름`은 시안을 내립니다. `gh-pages`는 직접 고치지 않습니다.
+`src` 폴더에서 `npm run deploy`를 실행하면 지금 브랜치를 빌드해 `gh-pages`의 알맞은 자리에 넣고 올립니다. `npm run deploy -- 삭제 try-이름`은 시안을 내립니다. `gh-pages`는 직접 고치지 않습니다.
 
 시안은 기록과 규칙을 앱과 다른 곳에 저장하므로, 시안을 써도 앱의 기록이 바뀌지 않습니다.
 
